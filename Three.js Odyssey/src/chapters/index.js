@@ -10,6 +10,7 @@ import * as c07 from './07-particles.js';
 import * as c08 from './08-shaders.js';
 import * as c09 from './09-instancing.js';
 import * as c10 from './10-postprocessing.js';
-import * as c11 from './11-capstone.js';
+import * as c11 from './11-dynamics.js';
+import * as c12 from './12-capstone.js';
 
-export const chapters = [c00, c01, c02, c03, c04, c05, c06, c07, c08, c09, c10, c11];
+export const chapters = [c00, c01, c02, c03, c04, c05, c06, c07, c08, c09, c10, c11, c12];
