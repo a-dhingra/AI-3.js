@@ -1,6 +1,6 @@
 # Three.js Odyssey
 
-An interactive, self-contained introduction to [Three.js](https://threejs.org). Twelve chapters, each a live
+An interactive, self-contained introduction to [Three.js](https://threejs.org). Thirteen chapters, each a live
 3D scene with an explanation beside it and the exact running code in an editor you can change and re-run.
 
 ## Run it
@@ -31,7 +31,8 @@ but nothing to install.
 | 08 | Shaders | ShaderMaterial, uniforms, varyings, vertex displacement, fragment colouring |
 | 09 | Instancing | InstancedMesh, 20k animated objects in one draw call |
 | 10 | Post-processing | EffectComposer, RenderPass, UnrealBloomPass, OutputPass |
-| 11 | Capstone | A starter scene, six challenges, and where to go next |
+| 11 | Dynamics: Springs & Cloth | Semi-implicit Euler, damped springs, Verlet cloth with constraints, fixed time steps |
+| 12 | Capstone | A starter scene, six challenges, and where to go next |
 
 ## How it's built
 
@@ -46,6 +47,6 @@ The editor shows `setup.toString()`, so what you read is exactly what runs. Edit
 
 ## Adding a chapter
 
-1. Copy `src/chapters/11-capstone.js` to `12-whatever.js`.
+1. Copy `src/chapters/12-capstone.js` to `13-whatever.js`.
 2. Edit `meta` and `setup`.
 3. Import it in `src/chapters/index.js` and add it to the array.
