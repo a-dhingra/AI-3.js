@@ -52,19 +52,34 @@ export function createHud() {
       const W = el.strip.clientWidth || 400;
       const fov = Math.PI * 0.9;
       let html = '';
-      const place = (b, cls, inner) => {
+      const xOf = (b) => {
         let d = b - heading;
         d = Math.atan2(Math.sin(d), Math.cos(d));
-        if (Math.abs(d) > fov / 2) return;
-        const x = W / 2 + (d / (fov / 2)) * (W / 2);
-        html += `<div class="cmark ${cls}" style="left:${x.toFixed(1)}px">${inner}</div>`;
+        return Math.abs(d) > fov / 2 ? null : W / 2 + (d / (fov / 2)) * (W / 2);
       };
+      const put = (x, cls, inner) => { html += `<div class="cmark ${cls}" style="left:${x.toFixed(1)}px">${inner}</div>`; };
+      // Bottom lane: cardinal letters and ticks.
       const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
       for (let i = 0; i < 24; i++) {
-        const b = (i / 24) * Math.PI * 2;
-        if (i % 3 === 0) place(b, 'dir', dirs[i / 3]); else place(b, 'tick', '');
+        const x = xOf((i / 24) * Math.PI * 2);
+        if (x !== null) put(x, i % 3 === 0 ? 'dir' : 'tick', i % 3 === 0 ? dirs[i / 3] : '');
       }
-      for (const m of markers) place(m.bearing, m.cls, m.html);
+      // Top lane: points of interest. Estimate each marker's width from its
+      // label; where two spans overlap, both drop their text (<small>) and
+      // keep just their icons.
+      const vis = [];
+      for (const m of markers) {
+        const x = xOf(m.bearing);
+        if (x === null) continue;
+        const label = (m.html.match(/<small>(.*?)<\/small>/) || [, ''])[1];
+        vis.push({ m, x, half: (18 + label.length * 7.5) / 2, compact: false });
+      }
+      for (let i = 0; i < vis.length; i++) {
+        for (let j = i + 1; j < vis.length; j++) {
+          if (Math.abs(vis[i].x - vis[j].x) < vis[i].half + vis[j].half + 4) vis[i].compact = vis[j].compact = true;
+        }
+      }
+      for (const v of vis) put(v.x, v.m.cls + (v.compact ? ' compact' : ''), v.m.html);
       el.strip.innerHTML = html;
     },
 
