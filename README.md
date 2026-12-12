@@ -1,4 +1,4 @@
-# claude-3.js ✦
+# AI-3.js ✦
 
 Five [three.js](https://threejs.org) apps where every model, texture, track, island and sound is generated in code:
 no asset files, no build step, no framework. Open `index.html` for a launcher gallery.
@@ -25,7 +25,7 @@ python3 -m http.server 8000
 Then open http://localhost:8000 for the launcher, or go straight to an app's folder. three.js r170 loads from the
 jsDelivr CDN, so you need an internet connection but nothing to install.
 
-It also works as-is on **GitHub Pages**: enable Pages for the `main` branch, root folder.
+**Play online:** https://a-dhingra.github.io/AI-3.js/ (GitHub Pages, served from the `main` branch).
 
 ## What's new in v2
 
