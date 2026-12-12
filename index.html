@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Three.js Odyssey</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27 fill=%27%23ff7ab6%27%3E%E2%97%88%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">
+      <span class="logo">◈</span>
+      <span>Three.js <em>Odyssey</em></span>
+    </div>
+    <div class="nav">
+      <button id="prevBtn" title="Previous chapter (←)">←</button>
+      <span id="chapterTitle">…</span>
+      <button id="nextBtn" title="Next chapter (→)">→</button>
+    </div>
+    <div class="stats"><span id="fps">— fps</span></div>
+  </header>
+
+  <aside id="sidebar">
+    <h2>Chapters</h2>
+    <ol id="chapterList"></ol>
+    <p class="hint">Keys: <kbd>←</kbd> <kbd>→</kbd> chapters, <kbd>⌘/Ctrl</kbd>+<kbd>Enter</kbd> runs your edited code.</p>
+  </aside>
+
+  <main id="stage">
+    <canvas id="c"></canvas>
+    <div id="guiHost"></div>
+    <div id="status" class="hidden"></div>
+  </main>
+
+  <section id="panel">
+    <div class="tabs">
+      <button class="tab active" data-tab="learn">Learn</button>
+      <button class="tab" data-tab="code">Code</button>
+    </div>
+    <div id="learn" class="tabpane active"></div>
+    <div id="code" class="tabpane">
+      <div class="editor">
+        <pre id="highlight" aria-hidden="true"></pre>
+        <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      </div>
+      <div class="editor-actions">
+        <button id="runBtn" class="primary">▶ Run (⌘/Ctrl+Enter)</button>
+        <button id="resetBtn">Reset</button>
+        <span class="editor-hint">Edit anything, then run. Break it, fix it, that's the fastest way to learn.</span>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

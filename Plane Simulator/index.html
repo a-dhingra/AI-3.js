@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Skyward Flight Simulator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%E2%9C%88%EF%B8%8F%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <!-- ── Main menu ─────────────────────────────────────────────────────── -->
+  <div id="menu" class="overlay">
+    <div class="menu-panel">
+      <h1>SKY<span>WARD</span></h1>
+      <p class="sub">Five aircraft, two airports, one island. Take off, fly, land.</p>
+      <h2>Aircraft</h2>
+      <div id="aircraft" class="cards"></div>
+      <div class="row">
+        <div class="field"><h2>Start</h2><div id="start" class="seg"></div></div>
+      </div>
+      <div class="row">
+        <div class="field"><h2>Airport</h2><div id="airport" class="seg"></div></div>
+      </div>
+      <div class="row">
+        <div class="field"><h2>Time of day</h2><div id="time" class="seg"></div></div>
+        <div class="field"><h2>Weather</h2><div id="weather" class="seg"></div></div>
+      </div>
+      <div class="row">
+        <div class="field"><h2>Handling</h2><div id="assist" class="seg"></div></div>
+        <div class="field"><h2>Pitch keys</h2><div id="invert" class="seg"></div></div>
+      </div>
+      <button id="flyBtn" class="primary">FLY ▸</button>
+      <p class="keys">Press <kbd>H</kbd> in flight for the full control list.</p>
+    </div>
+  </div>
+
+  <!-- ── HUD ───────────────────────────────────────────────────────────── -->
+  <div id="hud" class="hidden">
+    <canvas id="hudCanvas"></canvas>
+    <div id="data" class="panel">
+      <div class="big"><span class="label">IAS</span><b id="fIas">0</b><small>kt</small></div>
+      <div class="big"><span class="label">ALT</span><b id="fAlt">0</b><small>ft</small></div>
+      <div class="grid">
+        <span class="label">V/S</span><span id="fVs">0</span>
+        <span class="label">HDG</span><span id="fHdg">000°</span>
+        <span class="label">GS</span><span id="fGs">0</span>
+        <span class="label">AGL</span><span id="fAgl">—</span>
+        <span class="label">MACH</span><span id="fMach">0.00</span>
+        <span class="label">G</span><span id="fG">1.0</span>
+        <span class="label">AOA</span><span id="fAoa">0°</span>
+      </div>
+    </div>
+    <div id="navBox" class="panel">
+      <canvas id="map" width="180" height="180"></canvas>
+      <div id="navName">—</div>
+      <div id="navInfo"></div>
+    </div>
+    <canvas id="ctl" class="panel" width="470" height="114"></canvas>
+    <div id="warnings"></div>
+    <div id="toast"></div>
+    <div id="camLabel"></div>
+    <div id="help" class="panel hidden">
+      <h3>Flight controls</h3>
+      <table>
+        <tr><td><kbd>S</kbd>/<kbd>↓</kbd> · <kbd>W</kbd>/<kbd>↑</kbd></td><td>Pitch up · down (swap in menu)</td></tr>
+        <tr><td><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></td><td>Roll left · right</td></tr>
+        <tr><td><kbd>Q</kbd><kbd>E</kbd></td><td>Rudder · nose-wheel steering</td></tr>
+        <tr><td><kbd>R</kbd> · <kbd>F</kbd></td><td>Throttle up · down (hold) · <kbd>X</kbd> idle</td></tr>
+        <tr><td><kbd>V</kbd> · <kbd>B</kbd></td><td>Flaps extend · retract (one notch)</td></tr>
+        <tr><td><kbd>G</kbd></td><td>Landing gear up / down</td></tr>
+        <tr><td><kbd>Space</kbd> · <kbd>P</kbd></td><td>Wheel brakes (hold) · parking brake</td></tr>
+        <tr><td><kbd>K</kbd></td><td>Spoilers / speed brake</td></tr>
+        <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Pitch trim (manual handling)</td></tr>
+        <tr><td><kbd>Y</kbd></td><td>Flight assist on / off</td></tr>
+        <tr><td><kbd>L</kbd></td><td>Lights</td></tr>
+        <tr><td><kbd>C</kbd> or <kbd>1</kbd>–<kbd>5</kbd></td><td>Cockpit · chase · orbit · tower · fly-by</td></tr>
+        <tr><td>Mouse drag · wheel</td><td>Look around / orbit · zoom (double-click recentres)</td></tr>
+        <tr><td><kbd>N</kbd></td><td>Next destination runway</td></tr>
+        <tr><td><kbd>I</kbd> · <kbd>M</kbd> · <kbd>Esc</kbd></td><td>Toggle HUD · mute · pause</td></tr>
+      </table>
+      <p>Gamepad: left stick flies, bumpers rudder, triggers throttle, A brakes, X gear, Y view, D-pad flaps, right stick looks.</p>
+      <p class="tip">Take-off: release the parking brake (<kbd>P</kbd>), full throttle, and at rotate speed gently pull back. Gear up once climbing.
+        Landing: line up with the runway, follow the PAPI lights (two white, two red), flaps full, gear down, and flare just before touchdown.</p>
+    </div>
+  </div>
+
+  <!-- ── Pause / crash ─────────────────────────────────────────────────── -->
+  <div id="pause" class="overlay center hidden">
+    <div class="menu-panel small">
+      <h1>PAUSED</h1>
+      <button id="resumeBtn" class="primary">RESUME</button>
+      <button id="restartBtn">RESTART FLIGHT</button>
+      <button id="quitBtn">MAIN MENU</button>
+    </div>
+  </div>
+  <div id="crash" class="overlay center hidden">
+    <div class="menu-panel small">
+      <h1>CRASHED</h1>
+      <p id="crashReason" class="sub"></p>
+      <button id="retryBtn" class="primary">TRY AGAIN</button>
+      <button id="crashMenuBtn">MAIN MENU</button>
+    </div>
+  </div>
+
+  <!-- ── Touch controls ────────────────────────────────────────────────── -->
+  <div id="touch" class="hidden">
+    <div id="stickZone"><div id="stickKnob"></div></div>
+    <input id="thrSlider" type="range" min="0" max="100" value="0" />
+    <div class="btns">
+      <button data-key="KeyQ">◀ RUD</button><button data-key="KeyE">RUD ▶</button>
+      <button data-key="KeyG">GEAR</button><button data-key="KeyV">FLAP+</button><button data-key="KeyB">FLAP−</button>
+      <button data-key="Space">BRAKE</button><button data-key="KeyP">PARK</button><button data-key="KeyC">VIEW</button><button data-key="Escape">II</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

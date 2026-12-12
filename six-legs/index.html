@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>SIX LEGS</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%90%9C%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Bungee+Shade&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="fade"></div>
+
+  <!-- ── Main menu ─────────────────────────────────────────────────────── -->
+  <div id="menu" class="overlay">
+    <div class="menu-panel">
+      <div class="title-wrap">
+        <h1 class="logo"><span class="l1">SIX</span><span class="l2">LEGS</span></h1>
+        <div class="sticker s-tilt">open world · ant pov</div>
+      </div>
+      <p class="tagline">the world is huge. <b>you are not.</b></p>
+
+      <h2>Pick a world</h2>
+      <div id="biomes" class="cards"></div>
+
+      <h2>Your ant</h2>
+      <div id="skins" class="skins"></div>
+
+      <div class="opts">
+        <label class="tog"><input type="checkbox" id="opt-chill" /> <span>Chill mode</span> <small>no stomps, no birds</small></label>
+        <label class="tog"><input type="checkbox" id="opt-tilt" checked /> <span>Macro lens</span> <small>tilt-shift blur</small></label>
+        <label class="tog"><input type="checkbox" id="opt-hq" checked /> <span>High quality</span> <small>shadows + sharpness</small></label>
+      </div>
+
+      <button id="start" class="big-btn">LET'S GO <span>→</span></button>
+
+      <div class="controls">
+        <div><kbd>W A S D</kbd> crawl</div>
+        <div><kbd>Mouse</kbd> look (click to lock)</div>
+        <div><kbd>Shift</kbd> sprint</div>
+        <div><kbd>Space</kbd> jump / let go</div>
+        <div><kbd>Q</kbd> sniff for secrets</div>
+        <div><kbd>P</kbd> photo mode</div>
+        <div><kbd>Esc</kbd> pause + map</div>
+        <div><kbd>M</kbd> mute</div>
+      </div>
+      <p class="fine">You can climb <i>anything</i>. Walls, table legs, the dog. Walk straight into it.</p>
+    </div>
+  </div>
+
+  <!-- ── HUD ───────────────────────────────────────────────────────────── -->
+  <div id="hud" class="hidden">
+    <div id="topleft">
+      <div id="biome-chip" class="chip"></div>
+      <div class="stats">
+        <div class="stat"><span class="ico">✦</span><b id="st-disc">0/0</b><small>finds</small></div>
+        <div class="stat"><span class="ico">◆</span><b id="st-crumb">0/0</b><small id="st-crumb-label">crumbs</small></div>
+      </div>
+    </div>
+    <div id="compass"><div id="compass-strip"></div><div class="compass-needle"></div></div>
+    <div id="card" class="hidden">
+      <div class="card-top"><span id="card-kicker">NEW DISCOVERY</span><span id="card-count"></span></div>
+      <div id="card-emoji"></div>
+      <div id="card-title"></div>
+      <div id="card-text"></div>
+    </div>
+    <div id="toast"></div>
+    <div id="warn" class="hidden"></div>
+    <div id="gate" class="hidden"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="track" /><circle id="gate-ring" cx="50" cy="50" r="44" class="ring" /></svg><span id="gate-label"></span></div>
+    <div id="hint">
+      <span><kbd>WASD</kbd> crawl</span><span><kbd>Shift</kbd> sprint</span><span><kbd>Space</kbd> jump</span><span><kbd>Q</kbd> sniff</span><span><kbd>P</kbd> photo</span><span>click to look around</span>
+    </div>
+    <div id="surface"></div>
+  </div>
+
+  <div id="photo" class="hidden">
+    <div class="photo-frame"></div>
+    <div class="photo-bar">PHOTO MODE · <kbd>Space</kbd> snap · <kbd>Mouse</kbd> orbit · <kbd>Wheel</kbd> zoom · <kbd>P</kbd> exit</div>
+  </div>
+  <div id="flash"></div>
+
+  <div id="dead" class="hidden"><div id="dead-word">SQUISHED</div><div id="dead-sub"></div></div>
+
+  <!-- ── Pause / world map ─────────────────────────────────────────────── -->
+  <div id="pause" class="overlay hidden">
+    <div class="menu-panel">
+      <h1 class="paused">PAUSED</h1>
+      <h2>World map · fast travel</h2>
+      <div id="map" class="cards"></div>
+      <div id="pause-stats" class="pause-stats"></div>
+      <div class="row-btns">
+        <button id="resume" class="big-btn">RESUME</button>
+        <button id="to-menu" class="ghost-btn">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Touch controls ────────────────────────────────────────────────── -->
+  <div id="touch" class="hidden">
+    <div id="joy"><div id="knob"></div></div>
+    <div class="tbtns">
+      <button id="t-sniff">SNIFF</button>
+      <button id="t-sprint">RUN</button>
+      <button id="t-jump">JUMP</button>
+    </div>
+  </div>
+
+  <div id="loading">loading a very big world…</div>
+  <pre id="err" class="hidden"></pre>
+
+  <script>
+    // Show errors on screen: makes broken builds obvious instead of a silent black page.
+    const showErr = (m) => { const e = document.getElementById('err'); e.classList.remove('hidden'); e.textContent += m + '\n'; };
+    addEventListener('error', (e) => showErr('Error: ' + e.message + ' @ ' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+    addEventListener('unhandledrejection', (e) => showErr('Promise: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
