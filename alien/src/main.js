@@ -1,6 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Entry point: renderer + bloom, follow camera, the character controller
 // (movement, jumping, collisions, actions) and the render loop.
+//
+// v2 "Crystal Hunt": shatter crystals (3 blasts), collect the energy motes
+// that burst out, chain pickups for a combo. Hit-stop + camera shake on a
+// shatter, synth sound effects, aurora, fireflies and shooting stars.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -12,6 +16,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Alien } from './alien.js';
 import { createInput } from './input.js';
 import { createWorld, heightAt, WORLD_RADIUS } from './world.js';
+import { Shards, Motes, Sfx, createAurora, createFireflies, createMeteors } from './fx.js';
 
 const { damp, clamp } = THREE.MathUtils;
 
@@ -61,6 +66,41 @@ scene.add(alien.root);
 alien.onStep = (p) => world.spawnDust(p, 2, 0.6);
 const input = createInput(canvas);
 
+// ── v2: Crystal Hunt ─────────────────────────────────────────────────────────
+const shards = new Shards(scene);
+const motes = new Motes(scene);
+const sfx = new Sfx();
+const aurora = createAurora(scene);
+const fireflies = createFireflies(scene);
+const meteors = createMeteors(scene);
+let score = 0, combo = 0, comboT = 0, shatteredCount = 0;
+let best = 0;
+try { best = +localStorage.getItem('zib.best') || 0; } catch { /* storage unavailable */ }
+let shake = 0, hitstop = 0;
+const shakeOffset = new THREE.Vector3();
+const ptsEl = document.getElementById('pts'), comboEl = document.getElementById('combo'), scoreEl = document.getElementById('score');
+document.getElementById('best').textContent = best;
+
+world.onCrystalHit = (c, at, shattered) => {
+  if (!shattered) { sfx.hit(); shake = Math.max(shake, 0.15); return; }
+  shards.burst(c.group, c.hue, at);
+  motes.spawn(c.group.position, c.hue, 5 + Math.floor(Math.random() * 3));
+  world.spawnDust(c.group.position, 14, 2.4, c.hue);
+  sfx.shatter();
+  shake = 0.7; hitstop = 0.08;
+  document.getElementById('shattered').textContent = ++shatteredCount;
+};
+motes.onCollect = () => {
+  combo = comboT > 0 ? combo + 1 : 1;
+  comboT = 2.2;
+  score += 10 * combo;
+  sfx.collect(combo);
+  ptsEl.textContent = score;
+  scoreEl.classList.remove('bump'); void scoreEl.offsetWidth; scoreEl.classList.add('bump');
+  if (combo > 1) { comboEl.textContent = `COMBO ×${combo}`; comboEl.classList.add('on'); }
+  if (score > best) { best = score; document.getElementById('best').textContent = best; try { localStorage.setItem('zib.best', best); } catch { /* ignore */ } }
+};
+
 // Character state
 const pos = new THREE.Vector3(0, heightAt(0, 0), 0);
 const vel = new THREE.Vector3();          // horizontal velocity (x, z)
@@ -109,6 +149,7 @@ function fireBlast() {
   if (blastCooldown > 0) return;
   blastCooldown = 0.25;
   alien.blast();
+  sfx.blast();
   alien.eyeWorldPosition(tmp);
   const dir = new THREE.Vector3(Math.sin(yaw), 0.02, Math.cos(yaw)).normalize();
   tmp.addScaledVector(dir, 0.4);
@@ -119,8 +160,10 @@ function fireBlast() {
 const clock = new THREE.Clock();
 
 function tick() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  let dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
+  // Hit-stop: a few frames of near-frozen time sell the impact of a shatter.
+  if (hitstop > 0) { hitstop -= dt; dt *= 0.12; }
 
   // UI toggles
   if (input.pressed('KeyH')) help.classList.toggle('hidden');
@@ -164,6 +207,7 @@ function tick() {
 
   // Collide with rocks/crystals (push out of circles) and stay inside the world
   for (const o of world.obstacles) {
+    if (o.off) continue;
     const dx = pos.x - o.x, dz = pos.z - o.z;
     const d = Math.hypot(dx, dz), min = o.r + 0.55;
     if (d < min && d > 1e-4) { pos.x = o.x + (dx / d) * min; pos.z = o.z + (dz / d) * min; }
@@ -201,11 +245,23 @@ function tick() {
   controls.update();
 
   world.update(t, dt, pos);
+  shards.update(dt);
+  motes.update(dt, t, pos);
+  aurora.update(t, pos);
+  fireflies.update(t, dt, pos);
+  meteors.update(dt, pos);
+  if (comboT > 0 && (comboT -= dt) <= 0) { combo = 0; comboEl.classList.remove('on'); }
 
   setLabel(!grounded ? (flip >= 0 && flip < 1 ? 'flip!' : 'jumping')
     : mode ?? (speed > cfg.walkSpeed + 0.5 ? 'running' : speed > 0.3 ? 'walking' : 'idle'));
 
+  // Camera shake is added just for this render and removed again, so the
+  // orbit controls never see (and accumulate) the offset.
+  shake *= Math.exp(-6 * dt);
+  shakeOffset.set(Math.sin(t * 61) + Math.sin(t * 27), Math.sin(t * 53) + Math.cos(t * 31), Math.cos(t * 47)).multiplyScalar(shake * 0.12);
+  camera.position.add(shakeOffset);
   composer.render();
+  camera.position.sub(shakeOffset);
   input.endFrame();
   requestAnimationFrame(tick);
 }
@@ -219,3 +275,6 @@ addEventListener('resize', () => {
 renderer.setSize(innerWidth, innerHeight);
 composer.setSize(innerWidth, innerHeight);
 requestAnimationFrame(tick);
+
+// Handle for console tinkering / automated tests.
+window.zib = { world, motes, shards, get pos() { return pos; }, get score() { return score; }, get combo() { return combo; }, camera };

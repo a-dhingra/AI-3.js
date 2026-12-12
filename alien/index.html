@@ -26,13 +26,20 @@
       <tr><td><kbd>Space</kbd></td><td>Jump (press again in air to flip)</td></tr>
       <tr><td><kbd>E</kbd></td><td>Wave</td></tr>
       <tr><td><kbd>Q</kbd></td><td>Dance on / off</td></tr>
-      <tr><td><kbd>F</kbd> / click</td><td>Eye blast (hit the crystals)</td></tr>
+      <tr><td><kbd>F</kbd> / click</td><td>Eye blast: 3 hits shatter a crystal</td></tr>
+      <tr><td colspan="2" class="goal">✦ Grab the energy motes that burst out. Chain them fast for a combo!</td></tr>
       <tr><td>Drag / scroll</td><td>Orbit / zoom camera</td></tr>
       <tr><td><kbd>H</kbd></td><td>Hide this panel</td></tr>
     </table>
   </div>
 
   <div id="state" class="card">idle</div>
+
+  <div id="score" class="card">
+    <div class="pts"><span class="star">✦</span> <span id="pts">0</span></div>
+    <div class="sub"><span id="shattered">0</span> crystals shattered · best <span id="best">0</span></div>
+    <div id="combo"></div>
+  </div>
 
   <!-- Touch controls (only shown on touch devices) -->
   <div id="touch">
