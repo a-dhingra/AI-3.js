@@ -26,7 +26,7 @@ nothing to install.
 | `Space` | Jump. Press again in mid-air to double-jump with a front flip |
 | `E` | Wave |
 | `Q` | Toggle dance (moving also ends it) |
-| `F` or left-click | Eye blast. Hit a crystal and it flashes |
+| `F` or left-click | Eye blast. Three hits shatter a crystal (see **Crystal Hunt** below) |
 | Mouse drag / scroll | Orbit / zoom the camera |
 | Mouse position | Zib's pupils and head follow your cursor |
 | `H` | Show/hide the controls panel |
@@ -36,6 +36,13 @@ Dance buttons bottom-right.
 
 The **Tweak Zib** panel (top-right) changes skin, glow and eye colours, walk/run speed, jump power, gravity and bloom
 while the scene runs.
+
+## Crystal Hunt (v2)
+
+Every crystal takes three eye blasts. It glows hotter and trembles as it weakens, then shatters into tumbling shards
+and releases 5–7 glowing energy motes. Walk near a mote and it homes in on Zib. Each pickup is worth 10 × your combo,
+and the combo grows if you grab the next one within about 2 seconds. Shattered crystals regrow after 25 seconds. Your
+best score is saved in the browser.
 
 ## How it works
 
