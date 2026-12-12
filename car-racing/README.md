@@ -25,6 +25,7 @@ nothing to install.
 | `S` / `↓` | LT | Brake, then reverse once stopped |
 | `A` `D` / `←` `→` | Left stick / D-pad | Steer |
 | `Space` | A | Handbrake (drift) |
+| `Shift` / `N` | LB / RB | **Nitro.** Fill the tank (gauge under the speedo) by drifting and slipstreaming |
 | `C` | Y | Cycle camera: chase, far chase, bonnet |
 | `R` | X | Reset the car onto the track |
 | `Esc` / `P` | Start | Pause |

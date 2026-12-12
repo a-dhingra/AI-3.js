@@ -1,51 +1,58 @@
-# Three.js Odyssey
+# claude-3.js ✦
 
-An interactive, self-contained introduction to [Three.js](https://threejs.org). Twelve chapters, each a live
-3D scene with an explanation beside it and the exact running code in an editor you can change and re-run.
+Five [three.js](https://threejs.org) apps where every model, texture, track, island and sound is generated in code:
+no asset files, no build step, no framework. Open `index.html` for a launcher gallery.
+
+| App | Folder | What it is |
+|---|---|---|
+| **Three.js Odyssey** | [`Three.js Odyssey/`](./Three.js%20Odyssey/) | An interactive course: 13 chapters, each a live scene with an explanation and the running code in an editor you can change and re-run. |
+| **Zib the Alien** 👽 | [`alien/`](./alien/) | A procedurally animated alien on a small planet, now with a Crystal Hunt score loop. |
+| **Apex Rush** 🏁 | [`car-racing/`](./car-racing/) | Arcade racing: five vehicles, up to seven AI rivals, two circuits, keyboard, gamepad or touch. |
+| **Skyward** ✈️ | [`Plane Simulator/`](./Plane%20Simulator/) | Flight sim: five aircraft, an island with two airports, live 3D cockpits and five camera views. |
+| **Six Legs** 🐜 | [`six-legs/`](./six-legs/) | Open-world exploration as an ant: climb anything across three giant worlds. |
+
+Each folder has its own README with controls and an explanation of how it works.
 
 ## Run it
 
-Browsers block ES modules from `file://`, so serve the folder with any static server:
+Browsers block ES modules from `file://`, so serve the repository root with any static server:
 
 ```sh
-python3 -m http.server 8080
-# or
-npx serve .
+python3 -m http.server 8000
+# or: npx serve .
 ```
 
-Then open http://localhost:8080. Three.js is loaded from a CDN (pinned to r170), so you need an internet connection
-but nothing to install.
+Then open http://localhost:8000 for the launcher, or go straight to an app's folder. three.js r170 loads from the
+jsDelivr CDN, so you need an internet connection but nothing to install.
 
-## Chapters
+It also works as-is on **GitHub Pages**: enable Pages for the `main` branch, root folder.
 
-| # | Chapter | What you learn |
-|---|---------|----------------|
-| 00 | Overture | A preview of everything, as a single scene |
-| 01 | Scene, Camera, Renderer | The three core objects, Mesh = Geometry + Material, the render loop, lil-gui |
-| 02 | Geometry Zoo | Every built-in primitive, segments, normals, wireframe and flat shading |
-| 03 | Lights & Materials | Basic/Lambert/Phong/Standard/Physical, four light types, shadows, environment maps |
-| 04 | Textures | Canvas-drawn textures, UVs, repeat/offset, roughness and bump maps, colour spaces |
-| 05 | Hierarchy & Animation | Groups as pivots, local vs world space, a solar system, camera following |
-| 06 | Interaction: Raycasting | Pointer to NDC, Raycaster, hover and click, ripple effects |
-| 07 | Particles & BufferGeometry | Hand-built geometry, typed arrays, Points, additive blending, a galaxy generator |
-| 08 | Shaders | ShaderMaterial, uniforms, varyings, vertex displacement, fragment colouring |
-| 09 | Instancing | InstancedMesh, 20k animated objects in one draw call |
-| 10 | Post-processing | EffectComposer, RenderPass, UnrealBloomPass, OutputPass |
-| 11 | Capstone | A starter scene, six challenges, and where to go next |
+## What's new in v2
 
-## How it's built
+**Apex Rush**
+- **Nitro.** You fill the tank by drifting and by slipstreaming close behind a rival. `Shift` (gamepad LB/RB, touch NOS) burns it for more acceleration and top speed. The AI fires it on straights.
+- Exhaust flames, collision sparks, camera shake on impacts, a wider field of view and speed lines while boosting.
+- Bloom, plus a sky with a sun disc and drifting clouds. Car bodies have rounded panels and clear-coat paint.
+- **Fix:** the bonnet camera was buried in the car's bonnet, so the view was filled by a red blob.
 
-- `index.html`, `style.css`: layout. No framework, no build step.
-- `src/main.js`: the shell. Creates the renderer, camera, OrbitControls and render loop once, and gives every
-  chapter a `ctx` object. Handles chapter switching, GPU memory disposal, the code editor and live re-running.
-- `src/chapters/NN-name.js`: one chapter each. Exports `meta` (title and explanation) and `setup(ctx)`.
-  `setup` builds the scene and returns optional hooks: `update(t, dt)`, `render()`, `resize(w, h)`, `dispose()`.
+**Skyward**
+- Wingtip vapour trails when the wing is loaded (high G or near the stall). They're thicker in humid weather.
+- Camera shake from stall buffet, G strain, runway roll, afterburner rumble, touchdowns and crashes.
+- Bloom that follows the time of day: only the sun glows by day, and lights get halos at night.
+- **Fix:** the runway numbers were blurry smears, because a 3 km runway is painted on one 256×4096 texture. They're now separate high-resolution decals.
+- **Fix:** the orbit camera went blank (its position became NaN) after you changed aircraft.
 
-The editor shows `setup.toString()`, so what you read is exactly what runs. Edited code is evaluated with
-`new Function` and given the same `ctx`.
+**Zib the Alien: Crystal Hunt**
+- Crystals take three eye blasts, tremble when damaged, shatter into tumbling physics shards and regrow after 25 s.
+- Energy motes burst out and home in on Zib. Quick pickups chain a combo multiplier, and your best score is saved.
+- Hit-stop and camera shake on a shatter, synthesized sound effects, an animated aurora, fireflies and shooting stars.
 
-## Adding a chapter
+**Three.js Odyssey**
+- New chapter 11, **Dynamics: Springs & Cloth**: semi-implicit Euler, damped springs with squash and stretch, and a Verlet cloth with constraints, wind, pins and a sphere collider. The capstone is now chapter 12.
 
-1. Copy `src/chapters/11-capstone.js` to `12-whatever.js`.
-2. Edit `meta` and `setup`.
-3. Import it in `src/chapters/index.js` and add it to the array.
+**Six Legs**
+- **Fix:** compass labels overlapped. The compass now has two lanes, and crowded markers collapse to icons.
+
+**Repository**
+- The root used to hold a duplicate copy of Three.js Odyssey. It's now a launcher gallery for all five apps.
+- Every game exposes a small debug handle for tinkering in the console and for automated tests: `apexRush`, `__sim`, `zib`, `sixlegs`.

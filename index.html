@@ -3,63 +3,74 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Three.js Odyssey</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27 fill=%27%23ff7ab6%27%3E%E2%97%88%3C/text%3E%3C/svg%3E" />
+  <title>claude-3.js · five three.js worlds</title>
+  <meta name="description" content="Five procedural three.js apps: a hands-on Three.js course, an alien crystal hunt, an arcade racer, a flight simulator and an open-world ant game. No assets, no build step." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./style.css" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-      }
-    }
-  </script>
 </head>
 <body>
-  <header id="topbar">
-    <div class="brand">
-      <span class="logo">◈</span>
-      <span>Three.js <em>Odyssey</em></span>
-    </div>
-    <div class="nav">
-      <button id="prevBtn" title="Previous chapter (←)">←</button>
-      <span id="chapterTitle">…</span>
-      <button id="nextBtn" title="Next chapter (→)">→</button>
-    </div>
-    <div class="stats"><span id="fps">— fps</span></div>
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="hero">
+    <p class="kicker">v2 · five worlds · zero assets</p>
+    <h1>claude<span>-3.js</span></h1>
+    <p class="lead">Five three.js apps where every model, texture, track, island and sound is generated in code. Open one in your browser. Nothing to install.</p>
   </header>
 
-  <aside id="sidebar">
-    <h2>Chapters</h2>
-    <ol id="chapterList"></ol>
-    <p class="hint">Keys: <kbd>←</kbd> <kbd>→</kbd> chapters, <kbd>⌘/Ctrl</kbd>+<kbd>Enter</kbd> runs your edited code.</p>
-  </aside>
+  <main class="grid">
+    <a class="card" href="./Three.js%20Odyssey/" style="--c: #7c9cff">
+      <div class="thumb"><img src="./assets/odyssey.jpg" alt="Wireframe shader ocean with chrome knot and crystals" loading="lazy" /></div>
+      <div class="body">
+        <div class="tagrow"><span class="tag">Course</span><span class="tag">13 chapters</span></div>
+        <h2>Three.js Odyssey</h2>
+        <p>Learn three.js by editing live scenes, from the first cube to shaders, instancing and bloom. The running code sits beside every scene: change it and press Run.</p>
+        <ul class="new"><li><b>New:</b> chapter 11, Dynamics: damped springs and a Verlet cloth with wind and collisions</li></ul>
+      </div>
+    </a>
 
-  <main id="stage">
-    <canvas id="c"></canvas>
-    <div id="guiHost"></div>
-    <div id="status" class="hidden"></div>
+    <a class="card" href="./alien/" style="--c: #ff4fd8">
+      <div class="thumb"><img src="./assets/alien.jpg" alt="Zib the three-eyed alien dancing among glowing energy motes" loading="lazy" /></div>
+      <div class="body">
+        <div class="tagrow"><span class="tag">Character</span><span class="tag">Arcade</span></div>
+        <h2>Zib the Alien</h2>
+        <p>A procedurally animated three-eyed alien. Run, double-jump into flips, dance, and blast crystals with eye beams.</p>
+        <ul class="new"><li><b>New:</b> Crystal Hunt. Shatter crystals into physics shards, chain energy pickups into combos. Hit-stop, synth sound effects, aurora</li></ul>
+      </div>
+    </a>
+
+    <a class="card" href="./car-racing/" style="--c: #ffd23f">
+      <div class="thumb"><img src="./assets/racing.jpg" alt="Sports car boosting with nitro flames on a desert circuit" loading="lazy" /></div>
+      <div class="body">
+        <div class="tagrow"><span class="tag">Racing</span><span class="tag">Gamepad</span></div>
+        <h2>Apex Rush</h2>
+        <p>Arcade racing: five vehicles with different handling against up to seven AI rivals on two circuits.</p>
+        <ul class="new"><li><b>New:</b> nitro you earn by drifting and slipstreaming, exhaust flames, collision sparks, bloom and a cloudy sky. The bonnet camera is fixed</li></ul>
+      </div>
+    </a>
+
+    <a class="card" href="./Plane%20Simulator/" style="--c: #5fb0ff">
+      <div class="thumb"><img src="./assets/plane.jpg" alt="Fighter jet banking hard over the island at sunset" loading="lazy" /></div>
+      <div class="body">
+        <div class="tagrow"><span class="tag">Flight sim</span><span class="tag">5 aircraft</span></div>
+        <h2>Skyward</h2>
+        <p>Fly a trainer, a fighter, a transport and two airliners around an island with two working airports, from a live 3D cockpit or outside.</p>
+        <ul class="new"><li><b>New:</b> wingtip vapour trails, stall buffet and touchdown camera shake, night bloom, crisp runway markings. Orbit camera fixed</li></ul>
+      </div>
+    </a>
+
+    <a class="card" href="./six-legs/" style="--c: #9dff4f">
+      <div class="thumb"><img src="./assets/sixlegs.jpg" alt="An ant in giant grass and glowing mushrooms" loading="lazy" /></div>
+      <div class="body">
+        <div class="tagrow"><span class="tag">Open world</span><span class="tag">Exploration</span></div>
+        <h2>Six Legs</h2>
+        <p>The world is huge and you are an ant. Climb anything across three giant worlds, sniff out secrets, and dodge everything that doesn't know you're there.</p>
+        <ul class="new"><li><b>New:</b> a clearer two-lane compass that no longer overlaps</li></ul>
+      </div>
+    </a>
   </main>
 
-  <section id="panel">
-    <div class="tabs">
-      <button class="tab active" data-tab="learn">Learn</button>
-      <button class="tab" data-tab="code">Code</button>
-    </div>
-    <div id="learn" class="tabpane active"></div>
-    <div id="code" class="tabpane">
-      <div class="editor">
-        <pre id="highlight" aria-hidden="true"></pre>
-        <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-      </div>
-      <div class="editor-actions">
-        <button id="runBtn" class="primary">▶ Run (⌘/Ctrl+Enter)</button>
-        <button id="resetBtn">Reset</button>
-        <span class="editor-hint">Edit anything, then run. Break it, fix it, that's the fastest way to learn.</span>
-      </div>
-    </div>
-  </section>
-
-  <script type="module" src="./src/main.js"></script>
+  <footer>
+    <p>three.js r170 from a CDN · plain ES modules · run locally with <code>python3 -m http.server</code> and open <code>localhost:8000</code></p>
+  </footer>
 </body>
 </html>
