@@ -1,0 +1,61 @@
+:root {
+  --card: rgba(14, 10, 30, 0.72);
+  --border: rgba(160, 130, 255, 0.25);
+  --text: #ece8ff;
+  --muted: #a9a2c8;
+  --accent: #ff4fd8;
+  --sans: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0618; color: var(--text); font-family: var(--sans); }
+#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+
+.card {
+  position: fixed; background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  padding: 12px 14px; font-size: 13px; user-select: none;
+}
+#help { top: 16px; left: 16px; max-width: calc(100vw - 32px); transition: opacity .25s; }
+#help.hidden { opacity: 0; pointer-events: none; }
+#help .title { font-weight: 650; font-size: 15px; margin-bottom: 8px; letter-spacing: .2px; }
+#help .logo { margin-right: 4px; }
+#help table { border-collapse: collapse; }
+#help td { padding: 3px 0; vertical-align: middle; color: var(--muted); }
+#help td:first-child { padding-right: 14px; white-space: nowrap; color: var(--text); }
+kbd {
+  display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 2px; text-align: center;
+  font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: var(--text);
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.18); border-bottom-width: 2px; border-radius: 4px;
+}
+
+#state {
+  bottom: 16px; left: 50%; transform: translateX(-50%); padding: 6px 14px;
+  font-weight: 600; text-transform: uppercase; letter-spacing: 1.5px; font-size: 11px; color: var(--accent);
+}
+
+/* lil-gui sits top-right by default; just nudge it off the edge */
+.lil-gui.root { top: 16px !important; right: 16px !important; }
+
+/* ── Touch controls ─────────────────────────────────────────────────────── */
+#touch { display: none; }
+@media (pointer: coarse) {
+  #touch { display: block; }
+  #help { display: none; }
+  #state { bottom: auto; top: 16px; }
+}
+#joy {
+  position: fixed; left: 24px; bottom: 24px; width: 130px; height: 130px; border-radius: 50%;
+  background: rgba(255,255,255,.06); border: 2px solid var(--border); touch-action: none;
+}
+#knob {
+  position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
+  background: rgba(255, 79, 216, .55); box-shadow: 0 0 18px rgba(255, 79, 216, .6); pointer-events: none;
+}
+#buttons {
+  position: fixed; right: 20px; bottom: 24px; display: grid; grid-template-columns: repeat(2, 72px); gap: 10px;
+}
+#buttons button {
+  height: 56px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); color: var(--text);
+  font: 600 13px var(--sans); touch-action: none; user-select: none; -webkit-user-select: none;
+}
+#buttons button:active { background: rgba(255, 79, 216, .35); }

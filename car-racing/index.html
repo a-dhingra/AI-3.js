@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Apex Rush</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%8F%81%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <!-- ── Main menu ─────────────────────────────────────────────────────── -->
+  <div id="menu" class="overlay">
+    <div class="menu-panel">
+      <h1>APEX <span>RUSH</span></h1>
+      <p class="sub">Pick a machine, pick a circuit, beat the field.</p>
+
+      <h2>Vehicle</h2>
+      <div id="vehicles" class="cards"></div>
+
+      <div class="row">
+        <div class="field">
+          <h2>Track</h2>
+          <div id="tracks" class="seg"></div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field"><h2>Laps</h2><div id="laps" class="seg"></div></div>
+        <div class="field"><h2>Opponents</h2><div id="opponents" class="seg"></div></div>
+        <div class="field"><h2>AI skill</h2><div id="difficulty" class="seg"></div></div>
+      </div>
+      <div class="row">
+        <div class="field"><h2>Opponent cars</h2><div id="field" class="seg"></div></div>
+      </div>
+
+      <button id="startBtn" class="primary">START RACE ▸</button>
+      <p class="keys">
+        <kbd>W</kbd>/<kbd>↑</kbd> throttle · <kbd>S</kbd>/<kbd>↓</kbd> brake &amp; reverse · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> steer ·
+        <kbd>Space</kbd> handbrake · <kbd>C</kbd> camera · <kbd>R</kbd> reset car · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute<br />
+        Gamepads work too: RT/LT pedals, left stick steers, A handbrake, Y camera, X reset, Start pause.
+      </p>
+    </div>
+  </div>
+
+  <!-- ── In-race HUD ───────────────────────────────────────────────────── -->
+  <div id="hud" class="hidden">
+    <div id="timing" class="panel">
+      <div class="big"><span class="label">POS</span> <b id="pos">1</b><small>/<span id="posOf">6</span></small></div>
+      <div class="big"><span class="label">LAP</span> <b id="lap">1</b><small>/<span id="lapOf">3</span></small></div>
+      <div class="times">
+        <div><span class="label">TIME</span> <span id="time">0:00.000</span></div>
+        <div><span class="label">LAST</span> <span id="last">--</span></div>
+        <div><span class="label">BEST</span> <span id="best">--</span></div>
+        <div><span class="label">RECORD</span> <span id="record">--</span></div>
+      </div>
+    </div>
+    <ol id="standings" class="panel"></ol>
+    <canvas id="minimap" width="200" height="200" class="panel"></canvas>
+    <div id="speedo" class="panel">
+      <div id="gear">N</div>
+      <div><span id="speed">0</span><span class="unit">km/h</span></div>
+      <div id="rpm"><div id="rpmFill"></div></div>
+    </div>
+    <div id="banner"></div>
+    <div id="wrongway">WRONG WAY</div>
+    <div id="camLabel"></div>
+  </div>
+
+  <!-- ── Pause ─────────────────────────────────────────────────────────── -->
+  <div id="pause" class="overlay hidden">
+    <div class="menu-panel small">
+      <h1>PAUSED</h1>
+      <button id="resumeBtn" class="primary">RESUME</button>
+      <button id="restartBtn">RESTART RACE</button>
+      <button id="quitBtn">MAIN MENU</button>
+    </div>
+  </div>
+
+  <!-- ── Results ───────────────────────────────────────────────────────── -->
+  <div id="results" class="overlay hidden">
+    <div class="menu-panel small">
+      <h1 id="resultTitle">FINISHED</h1>
+      <table id="resultTable"></table>
+      <button id="againBtn" class="primary">RACE AGAIN</button>
+      <button id="menuBtn">MAIN MENU</button>
+    </div>
+  </div>
+
+  <!-- ── Touch controls ────────────────────────────────────────────────── -->
+  <div id="touch" class="hidden">
+    <div class="left">
+      <button data-key="ArrowLeft">◀</button>
+      <button data-key="ArrowRight">▶</button>
+    </div>
+    <div class="right">
+      <button data-key="Space" class="sm">DRIFT</button>
+      <button data-key="ArrowDown">BRAKE</button>
+      <button data-key="ArrowUp" class="gas">GAS</button>
+    </div>
+    <div class="top">
+      <button data-key="KeyC" class="sm">CAM</button>
+      <button data-key="KeyR" class="sm">RESET</button>
+      <button data-key="Escape" class="sm">II</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
