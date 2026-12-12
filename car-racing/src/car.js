@@ -8,6 +8,8 @@
 //   • tyres kill sideways velocity exponentially (rate = grip). Because the
 //     heading turns before the velocity catches up, the car slides a little in
 //     every corner. Lower grip or the handbrake make that slide a drift.
+//   • nitro (v2): a 0..1 tank. Drifting and slipstreaming fill it; burning it
+//     raises both acceleration and top speed.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { buildVehicle } from './vehicles.js';
@@ -29,7 +31,13 @@ export class Car {
     this.yawRate = 0;
     this.steerAngle = 0;
     this.accelLong = 0;
-    this.ctl = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+    this.ctl = { throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false };
+
+    // Nitro
+    this.nitro = 0.3;         // tank level 0..1
+    this.boosting = false;
+    this.drafting = 0;        // 0..1, set each frame by the race from the car ahead
+    this.drifting = false;
 
     // Race bookkeeping
     this.trackIndex = 0;
@@ -75,12 +83,20 @@ export class Car {
     this.lateral = track.lateral(this.pos, idx);
     this.onRoad = Math.abs(this.lateral) < track.halfWidth + 1.4;
 
-    const top = s.maxSpeed * (this.onRoad ? 1 : s.offroad);
+    // Nitro: burn while held with the throttle down; earn by drifting and drafting.
+    this.boosting = !!ctl.boost && ctl.throttle > 0 && this.nitro > 0.005 && vf > -1;
+    this.drifting = this.onRoad && Math.abs(vl) > 2.6 && vf > 11;
+    if (this.boosting) this.nitro -= dt * 0.3;
+    if (this.drifting) this.nitro += dt * 0.2;
+    this.nitro = clamp(this.nitro + dt * 0.09 * this.drafting, 0, 1);
+    const boostK = this.boosting ? 1 : 0;
+
+    const top = s.maxSpeed * (this.onRoad ? 1 : s.offroad) * (1 + 0.17 * boostK + 0.05 * this.drafting);
 
     // Engine: strong at low speed, tapering to zero at top speed.
     if (ctl.throttle > 0) {
       const r = clamp(vf / top, 0, 1);
-      vf += s.accel * ctl.throttle * (1 - r * r) * dt;
+      vf += s.accel * ctl.throttle * (1 - r * r) * (1 + 0.85 * boostK) * dt;
     }
     // Brake, then reverse once (nearly) stopped.
     if (ctl.brake > 0) {
@@ -146,6 +162,12 @@ export class Car {
       if (w.front) w.steer.rotation.y = this.steerAngle;
     }
     this.tailMat.emissiveIntensity = this.ctl.brake > 0.05 && this.vf > 0.5 ? 3.5 : 0.5;
+
+    // Exhaust flames flicker and stretch while the nitro burns.
+    for (const f of this.flames) {
+      f.visible = this.boosting;
+      if (this.boosting) f.scale.set(1, 1, 0.8 + Math.random() * 0.9);
+    }
   }
 
   /** World positions of the two rear contact patches → out[0], out[1]. */

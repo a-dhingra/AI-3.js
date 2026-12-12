@@ -17,7 +17,7 @@ export const TRACKS = {
     points: [[0, -90], [80, -95], [140, -70], [160, -10], [130, 40], [70, 50], [40, 90], [60, 140], [0, 165],
              [-80, 150], [-130, 100], [-150, 20], [-120, -50], [-70, -85]],
     sky: [0x2f6fd0, 0xd6ecff], fog: 0xcfe6fb, ground: '#4c8a3b', groundDark: '#3d7330',
-    sun: { color: 0xfff1dc, intensity: 2.6, dir: [60, 100, 40] }, hemi: [0xbfe3ff, 0x4c6b3a, 1.0],
+    sun: { color: 0xfff1dc, intensity: 2.6, dir: [60, 100, 40] }, hemi: [0xbfe3ff, 0x4c6b3a, 1.0], clouds: 0.55,
     scenery: 'coastal',
   },
   canyon: {
@@ -28,7 +28,7 @@ export const TRACKS = {
     points: [[0, -110], [90, -100], [150, -40], [115, 15], [160, 80], [110, 140], [20, 115], [-40, 160],
              [-120, 130], [-105, 55], [-160, -10], [-110, -85]],
     sky: [0x2a1f5e, 0xffa86b], fog: 0xf0a878, ground: '#c99158', groundDark: '#b27c47',
-    sun: { color: 0xffc58a, intensity: 2.4, dir: [-80, 45, -60] }, hemi: [0xffc7a1, 0x6b4a2f, 1.0],
+    sun: { color: 0xffc58a, intensity: 2.4, dir: [-80, 45, -60] }, hemi: [0xffc7a1, 0x6b4a2f, 1.0], clouds: 0.3,
     scenery: 'canyon',
   },
 };

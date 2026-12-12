@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Input: keyboard, on-screen touch pedals and the Gamepad API, merged into one
-// analog control set: { throttle 0..1, brake 0..1, steer -1..1 (+ = right), handbrake }.
+// analog control set: { throttle 0..1, brake 0..1, steer -1..1 (+ = right), handbrake, boost }.
 //
 // Keyboard steering is ramped rather than instant so digital keys still give
 // smooth, controllable steering. Edge-triggered actions (camera, reset, pause,
@@ -57,6 +57,7 @@ export function createInput() {
       brake: Math.max(btn(6).value, btn(13).pressed ? 1 : 0),
       steer: ax,
       handbrake: btn(0).pressed || btn(1).pressed,
+      boost: btn(5).pressed || btn(4).pressed,
     };
   }
 
@@ -75,6 +76,7 @@ export function createInput() {
         brake: any(['KeyS', 'ArrowDown']) ? 1 : 0,
         steer,
         handbrake: held.has('Space'),
+        boost: any(['ShiftLeft', 'ShiftRight', 'KeyN']),
       };
 
       const pad = readPad();
@@ -85,6 +87,7 @@ export function createInput() {
         out.brake = Math.max(out.brake, pad.brake);
         if (Math.abs(pad.steer) > Math.abs(out.steer)) out.steer = pad.steer;
         out.handbrake ||= pad.handbrake;
+        out.boost ||= pad.boost;
       }
       return out;
     },

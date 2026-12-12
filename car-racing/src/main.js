@@ -6,10 +6,17 @@
 //
 // Each frame: read input → step physics in fixed sub-steps (player + AI share
 // the same Car physics) → car-vs-car collisions → laps/positions → effects →
-// camera → HUD → render.
+// camera → HUD → render (through a bloom composer).
+//
+// v2: nitro (earned by drifting / slipstreaming), exhaust flames, collision
+// sparks, camera shake, speed lines, bloom and a sky with a sun and clouds.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { TRACKS, Track, buildTrackScene } from './track.js';
 import { VEHICLES, vehicleById } from './vehicles.js';
 import { Car } from './car.js';
@@ -51,13 +58,50 @@ scene.fog = new THREE.Fog(0xffffff, 180, 1100);
 
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 3000);
 
+// Post-processing: render into a multisampled HDR target so bloom only catches
+// genuinely bright things (sun, lights, flames, sparks) and edges stay smooth.
+const pixelRatio = Math.min(devicePixelRatio, 2);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * pixelRatio, innerHeight * pixelRatio, { type: THREE.HalfFloatType, samples: 4 }));
+composer.setPixelRatio(pixelRatio);
+composer.setSize(innerWidth, innerHeight);
+composer.addPass(new RenderPass(scene, camera));
+// Threshold sits above sunlit white paint (~1.3) so only real light sources glow.
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.45, 1.6);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// Sky dome: vertical gradient + sun disc and glow + slowly drifting fbm clouds.
 const sky = new THREE.Mesh(
   new THREE.SphereGeometry(1500, 32, 16),
   new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() } },
+    uniforms: {
+      top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() },
+      sunDir: { value: new THREE.Vector3(1, 1, 1).normalize() }, sunColor: { value: new THREE.Color(1, 1, 1) },
+      time: { value: 0 }, cloudiness: { value: 0.5 },
+    },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float h = clamp(normalize(vP).y * 2.2, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, h), 1.0); }',
+    fragmentShader: /* glsl */ `
+      uniform vec3 top, bottom, sunDir, sunColor; uniform float time, cloudiness; varying vec3 vP;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+      void main(){
+        vec3 d = normalize(vP);
+        float h = clamp(d.y * 2.2, 0.0, 1.0);
+        vec3 col = mix(bottom, top, pow(h, 0.8));
+        float s = max(dot(d, sunDir), 0.0);
+        col += sunColor * (pow(s, 900.0) * 14.0 + pow(s, 24.0) * 0.35 + pow(s, 4.0) * 0.08);
+        if (d.y > 0.0) {
+          vec2 uv = d.xz / (d.y + 0.12) * 1.4 + vec2(time * 0.012, time * 0.004);
+          float n = fbm(uv);
+          float c = smoothstep(1.0 - cloudiness, 1.15 - cloudiness * 0.6, n) * smoothstep(0.0, 0.18, d.y);
+          vec3 cloudCol = mix(bottom * 1.05, vec3(1.0), 0.6) + sunColor * pow(s, 6.0) * 0.6;
+          col = mix(col, cloudCol, c * 0.8);
+        }
+        gl_FragColor = vec4(col, 1.0);
+      }`,
   }),
 );
 scene.add(sky);
@@ -88,6 +132,9 @@ const CAMS = ['CHASE', 'FAR CHASE', 'BONNET'];
 const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
 let camYaw = 0;
+let shake = 0;          // camera shake energy, kicked by impacts, decays quickly
+let boostVis = 0;       // smoothed 0..1 "boost feel" for FOV and speed lines
+const impacts = [];     // collision events gathered during physics sub-steps
 
 function disposeTree(obj) {
   obj.traverse((o) => {
@@ -116,6 +163,9 @@ function buildRace() {
   hemi.color.set(def.hemi[0]); hemi.groundColor.set(def.hemi[1]); hemi.intensity = def.hemi[2];
   sun.color.set(def.sun.color); sun.intensity = def.sun.intensity;
   sunDir.set(...def.sun.dir).normalize();
+  sky.material.uniforms.sunDir.value.copy(sunDir);
+  sky.material.uniforms.sunColor.value.set(def.sun.color);
+  sky.material.uniforms.cloudiness.value = def.clouds ?? 0.5;
 
   // Grid: opponents in front, the player starts at the back.
   const playerSpec = vehicleById(settings.vehicle);
@@ -233,6 +283,9 @@ function collide(cars) {
         a.pos.x -= nx * push; a.pos.z -= nz * push;
         b.pos.x += nx * push; b.pos.z += nz * push;
         const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+        if (rv < -2.5 && impacts.length < 16) {
+          impacts.push({ x: (pa.x + pb.x) / 2, z: (pa.y + pb.y) / 2, nx: -nz, nz: nx, s: -rv, player: a.isPlayer || b.isPlayer });
+        }
         if (rv < 0) {
           const imp = (-(1 + 0.3) * rv) / 2;
           a.vx -= nx * imp; a.vz -= nz * imp;
@@ -292,6 +345,20 @@ function stepRace(dt) {
     return ctl;
   });
 
+  // Slipstream: a car close behind another, roughly in line, gets a tow.
+  for (const c of R.cars) {
+    c.drafting = 0;
+    if (c.vf < 18) continue;
+    const fx = Math.sin(c.heading), fz = Math.cos(c.heading);
+    for (const o of R.cars) {
+      if (o === c) continue;
+      const dx = o.pos.x - c.pos.x, dz = o.pos.z - c.pos.z;
+      const along = dx * fx + dz * fz;
+      if (along < 3 || along > 20 || Math.abs(dx * fz - dz * fx) > 2.2) continue;
+      c.drafting = Math.max(c.drafting, 1 - (along - 3) / 17);
+    }
+  }
+
   // Fixed physics sub-steps keep handling identical at 30 or 144 fps.
   const steps = Math.ceil(dt / SUB);
   const h = dt / steps;
@@ -305,6 +372,12 @@ function stepRace(dt) {
     c.syncVisuals(dt);
     emitEffects(c, dt);
   }
+  for (const im of impacts) {
+    const side = Math.random() < 0.5 ? 1 : -1;
+    R.effects.spark(im, Math.min(36, 6 + im.s * 3), im.nx * side, im.nz * side);
+    if (im.player) shake = Math.min(1.2, shake + im.s * 0.08);
+  }
+  impacts.length = 0;
   R.effects.update(dt);
 }
 
@@ -341,11 +414,15 @@ function updateCamera(dt, snap = false) {
   const c = race.player, s = c.spec.cam;
   const fx = Math.sin(c.heading), fz = Math.cos(c.heading);
   const speedK = clamp(Math.abs(c.vf) / 70, 0, 1);
-  let fov = 60 + speedK * 16;
+  boostVis = snap ? 0 : damp(boostVis, c.boosting ? 1 : 0, c.boosting ? 6 : 2.5, dt);
+  let fov = 60 + speedK * 16 + boostVis * 12;
 
   if (CAMS[camMode] === 'BONNET') {
-    camera.position.set(c.pos.x + fx * 0.4, c.spec.eye, c.pos.z + fz * 0.4);
-    camLook.set(c.pos.x + fx * 20, c.spec.eye * 0.85, c.pos.z + fz * 20);
+    // Sit just ahead of the windscreen, above the bonnet, and look out level:
+    // only a sliver of bonnet stays at the bottom of the frame.
+    const fwd = c.spec.wheelbase * 0.55;
+    camera.position.set(c.pos.x + fx * fwd, c.spec.eye + 0.1, c.pos.z + fz * fwd);
+    camLook.set(c.pos.x + fx * 40, c.spec.eye * 0.92, c.pos.z + fz * 40);
     camPos.copy(camera.position);
     fov += 8;
   } else {
@@ -359,6 +436,15 @@ function updateCamera(dt, snap = false) {
     camPos.set(c.pos.x - bx * back, up, c.pos.z - bz * back);
     camera.position.copy(camPos);
     camLook.set(c.pos.x + fx * 4, 1.1 * s, c.pos.z + fz * 4);
+  }
+  // Shake: smooth pseudo-noise rather than per-frame jitter, scaled by energy.
+  shake = snap ? 0 : shake * Math.exp(-5 * dt);
+  const k = (shake + boostVis * 0.06) * (CAMS[camMode] === 'BONNET' ? 0.5 : 1);
+  if (k > 0.002) {
+    const t = clock.elapsedTime;
+    camera.position.x += (Math.sin(t * 47.3) + Math.sin(t * 23.1)) * 0.09 * k;
+    camera.position.y += (Math.sin(t * 39.7) + Math.cos(t * 17.9)) * 0.07 * k;
+    camera.position.z += Math.cos(t * 41.9) * 0.09 * k;
   }
   camera.lookAt(camLook);
   camera.fov = snap ? fov : damp(camera.fov, fov, 4, dt);
@@ -407,7 +493,7 @@ function frame() {
     R.rpm = damp(R.rpm, Math.min(gb.rpm, 1), 12, dt);
     const ahead = R.track.tangents[p.trackIndex];
     const wrongWay = state === 'race' && Math.abs(p.vf) > 3 && (Math.sin(p.heading) * ahead.x + Math.cos(p.heading) * ahead.z) < -0.3;
-    hud.updateHud(dt, { player: p, order: standings(), laps: settings.laps, raceTime: R.raceTime, record: R.record, gear: gb.gear, rpm: R.rpm, wrongWay });
+    hud.updateHud(dt, { player: p, order: standings(), laps: settings.laps, raceTime: R.raceTime, record: R.record, gear: gb.gear, rpm: R.rpm, wrongWay, boostVis });
     audio.update(R.rpm, p.ctl.throttle, p.skidding ? clamp((Math.abs(p.vl) - 2) / 8 + (p.ctl.handbrake ? 0.4 : 0), 0, 1) : 0);
 
     if (state === 'finished') {
@@ -426,8 +512,10 @@ function frame() {
   sun.position.copy(focus).addScaledVector(sunDir, 150);
   sun.target.position.copy(focus);
   sky.position.copy(camera.position);
+  sky.material.uniforms.time.value = t;
+  if (state === 'menu') hud.updateSpeedLines(0);
 
-  renderer.render(scene, camera);
+  composer.render();
   input.endFrame();
   requestAnimationFrame(frame);
 }
@@ -436,8 +524,12 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
 });
 
 buildRace();
 hud.showScreen('menu');
 requestAnimationFrame(frame);
+
+// Handle for console tinkering / automated tests: apexRush.race.player.nitro = 1
+window.apexRush = { get race() { return race; }, get state() { return state; }, settings, scene, camera, renderer };

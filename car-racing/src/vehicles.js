@@ -7,10 +7,12 @@
 //   wheels  [{ steer, spin, r, front }]: steer turns about Y, spin rolls about X
 //   rear    { x, z } of the rear wheels, used for skid marks
 //   tailMat emissive material of the brake lights (brightens when braking)
+//   flames  exhaust-flame meshes, shown while the nitro is burning (v2)
 //
 // Convention: the vehicle faces +Z, its left side is +X, ground is y = 0.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /**
  * Stats are in SI-ish arcade units:
@@ -74,7 +76,7 @@ const shared = {
   tyre: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 }),
   rim: new THREE.MeshStandardMaterial({ color: 0xc9ccd2, metalness: 1, roughness: 0.25 }),
   white: new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.4 }),
-  head: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d6, emissiveIntensity: 1.5 }),
+  head: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d6, emissiveIntensity: 3 }),
 };
 
 /** Build a vehicle model for the given spec and paint colour. */
@@ -82,7 +84,8 @@ export function buildVehicle(spec, color) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const paint = new THREE.MeshStandardMaterial({ color, metalness: 0.55, roughness: 0.3 });
+  // Clear-coated metallic paint: a glossy lacquer layer over a rougher metallic base.
+  const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.6, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06 });
   const tailMat = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.5 });
   const mats = { ...shared, paint, tail: tailMat };
   const wheels = [];
@@ -93,7 +96,11 @@ export function buildVehicle(spec, color) {
     body,
     /** Box helper: size (w, h, l), centre (x, y, z), material, optional parent. */
     box(w, h, l, x, y, z, mat, parent = body) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), mat);
+      // Paint and glass panels get softly rounded edges so highlights roll over them.
+      const r = Math.min(w, h, l) * 0.3;
+      const soft = (mat === paint || mat === shared.glass) && r > 0.02;
+      const geo = soft ? new RoundedBoxGeometry(w, h, l, 2, Math.min(r, 0.14)) : new THREE.BoxGeometry(w, h, l);
+      const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z);
       m.castShadow = true;
       parent.add(m);
@@ -128,13 +135,34 @@ export function buildVehicle(spec, color) {
 
   spec.build(ctx);
   root.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
-  return { root, body, wheels, rear, tailMat, paint };
+
+  // Exhaust flames: two additive cones behind the tail lights, hidden until the nitro fires.
+  const ex = ctx.exhaust ?? { x: 0.4, y: 0.4, z: -2 };
+  const flames = [];
+  for (const sx of ex.x > 0.05 ? [-1, 1] : [0]) {
+    const f = new THREE.Group();
+    f.position.set(sx * ex.x, ex.y, ex.z);
+    const outer = new THREE.Mesh(flameGeo, flameOuter);
+    const inner = new THREE.Mesh(flameGeo, flameInner);
+    inner.scale.setScalar(0.55);
+    f.add(outer, inner);
+    f.visible = false;
+    body.add(f);
+    flames.push(f);
+  }
+  return { root, body, wheels, rear, tailMat, paint, flames };
 }
+
+// Flame cone points backwards (-Z) from its base at the exhaust tip.
+const flameGeo = new THREE.ConeGeometry(0.13, 1, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.5);
+const flameOuter = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 1.2, 4.0), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+const flameInner = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.9, 1.5), transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
 
 // ── Individual models ────────────────────────────────────────────────────────
 function lights(c, x, y, zf, zr, w = 0.42) {
   if (zf != null) for (const s of [-1, 1]) c.box(w, 0.12, 0.05, s * x, y, zf, c.mats.head);
   for (const s of [-1, 1]) c.box(w, 0.1, 0.05, s * x, y, zr, c.mats.tail);
+  c.exhaust ??= { x: Math.min(x, 0.45), y: Math.max(0.28, y - 0.3), z: zr - 0.04 };
 }
 
 function buildCoupe(c) {
