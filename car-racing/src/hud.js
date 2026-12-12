@@ -146,6 +146,15 @@ export function updateHud(dt, d) {
   $('wrongway').style.display = d.wrongWay ? 'block' : 'none';
   drawMinimap(d.order);
 
+  // Nitro gauge + what is currently feeding / burning it
+  const p = d.player;
+  $('nitroFill').style.width = `${Math.round(p.nitro * 100)}%`;
+  $('speedo').classList.toggle('full', p.nitro > 0.99);
+  const tag = p.boosting ? 'NITRO' : p.drifting ? 'DRIFT · +NOS' : p.drafting > 0.15 ? 'SLIPSTREAM · +NOS' : '';
+  const el = $('boostTag');
+  if (el.textContent !== tag) { el.textContent = tag; el.className = tag ? (p.boosting ? 'on burn' : 'on') : ''; }
+  updateSpeedLines(d.boostVis);
+
   slow -= dt;
   if (slow > 0) return;
   slow = 0.1; // the text bits only need ~10 updates per second
@@ -159,6 +168,11 @@ export function updateHud(dt, d) {
   $('record').textContent = formatTime(d.record);
   $('standings').innerHTML = d.order.map((c) =>
     `<li class="${c.isPlayer ? 'me' : ''}"><span class="sw" style="background:${c.color}"></span>${c.name}</li>`).join('');
+}
+
+/** Radial speed-line overlay, 0 = hidden, 1 = full nitro rush. */
+export function updateSpeedLines(k) {
+  $('speedlines').style.opacity = (k * 0.85).toFixed(3);
 }
 
 // ── Results ──────────────────────────────────────────────────────────────────

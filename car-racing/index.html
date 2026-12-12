@@ -45,7 +45,7 @@
       <button id="startBtn" class="primary">START RACE ▸</button>
       <p class="keys">
         <kbd>W</kbd>/<kbd>↑</kbd> throttle · <kbd>S</kbd>/<kbd>↓</kbd> brake &amp; reverse · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> steer ·
-        <kbd>Space</kbd> handbrake · <kbd>C</kbd> camera · <kbd>R</kbd> reset car · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute<br />
+        <kbd>Space</kbd> handbrake · <kbd>Shift</kbd> nitro (earn it by drifting &amp; slipstreaming) · <kbd>C</kbd> camera · <kbd>R</kbd> reset car · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute<br />
         Gamepads work too: RT/LT pedals, left stick steers, A handbrake, Y camera, X reset, Start pause.
       </p>
     </div>
@@ -69,7 +69,10 @@
       <div id="gear">N</div>
       <div><span id="speed">0</span><span class="unit">km/h</span></div>
       <div id="rpm"><div id="rpmFill"></div></div>
+      <div class="nos"><span>NOS</span><div id="nitro"><div id="nitroFill"></div></div></div>
     </div>
+    <div id="boostTag"></div>
+    <div id="speedlines"></div>
     <div id="banner"></div>
     <div id="wrongway">WRONG WAY</div>
     <div id="camLabel"></div>
@@ -102,6 +105,7 @@
       <button data-key="ArrowRight">▶</button>
     </div>
     <div class="right">
+      <button data-key="ShiftLeft" class="sm nos">NOS</button>
       <button data-key="Space" class="sm">DRIFT</button>
       <button data-key="ArrowDown">BRAKE</button>
       <button data-key="ArrowUp" class="gas">GAS</button>

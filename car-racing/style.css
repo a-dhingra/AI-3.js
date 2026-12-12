@@ -133,3 +133,28 @@ button.primary:hover { filter: brightness(1.08); }
   #speed { font-size: 30px; }
   #banner { font-size: 56px; }
 }
+
+/* ── v2: nitro gauge, boost tag, speed lines ───────────────────────────────── */
+#speedo .nos { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 10px; font-weight: 800; letter-spacing: .12em; color: #7fb4ff; }
+#nitro { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+#nitroFill { height: 100%; width: 0; background: linear-gradient(90deg, #2f6bff, #6fd0ff); box-shadow: 0 0 10px #4aa3ff; transition: width .1s linear; }
+#speedo.full #nitroFill { animation: nosPulse .8s ease-in-out infinite alternate; }
+@keyframes nosPulse { from { filter: brightness(1); } to { filter: brightness(1.7); } }
+#boostTag {
+  position: absolute; right: 16px; bottom: 150px; padding: 6px 12px; border-radius: 8px;
+  font-weight: 900; font-style: italic; letter-spacing: .08em; font-size: 14px; color: #fff;
+  background: linear-gradient(90deg, rgba(47,107,255,.85), rgba(111,208,255,.85));
+  opacity: 0; transform: translateX(20px); transition: opacity .2s, transform .2s;
+}
+#boostTag.on { opacity: 1; transform: none; }
+#boostTag.burn { background: linear-gradient(90deg, #ff5e2b, #ffd23f); color: #1a1000; }
+#speedlines {
+  position: fixed; inset: -12%; pointer-events: none; opacity: 0; mix-blend-mode: screen;
+  background: repeating-conic-gradient(from 0deg at 50% 52%, transparent 0deg 1.5deg, rgba(200,230,255,.5) 1.7deg 1.9deg, transparent 2.1deg 3.7deg);
+  -webkit-mask: radial-gradient(circle at 50% 52%, transparent 0 26%, #000 72%);
+  mask: radial-gradient(circle at 50% 52%, transparent 0 26%, #000 72%);
+  animation: speedlines .2s steps(4) infinite;
+}
+@keyframes speedlines { to { transform: rotate(2.4deg) scale(1.04); } }
+#touch button.nos { background: rgba(47,107,255,.35); }
+@media (max-width: 720px) { #boostTag { bottom: auto; top: 250px; } }

@@ -8,6 +8,7 @@
 //             v = sqrt(aLat / curvature); we can only be going as fast as
 //             sqrt(v² + 2·brake·distance) now, so braking starts in time.
 //   Recovery: if stuck against something, reverse briefly with opposite lock.
+//   Nitro:    fired on long straights once the tank is half full.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 
@@ -49,8 +50,10 @@ export class AIDriver {
     // Speed planning
     const aLat = s.grip * 3.0 * this.skill;
     let target = s.maxSpeed * (c.onRoad ? 1 : s.offroad) * this.skill * rubber;
+    let straight = true;
     for (let k = 2; k < 110; k += 3) {
       const curv = T.curv[T.wrap(c.trackIndex + k)];
+      if (k < 70 && curv > 0.004) straight = false;
       if (curv < 1e-4) continue;
       const vCorner = Math.sqrt(aLat / curv);
       const allowed = Math.sqrt(vCorner * vCorner + 2 * s.brake * 0.6 * k * T.spacing);
@@ -68,6 +71,7 @@ export class AIDriver {
     if (throttle > 0 && Math.abs(c.vf) < 1.2) this.stuckT += dt; else this.stuckT = 0;
     if (this.stuckT > 1.6) { this.stuckT = 0; this.reverseT = 1.1; }
 
-    return { throttle, brake, steer, handbrake: false };
+    const boost = straight && c.onRoad && throttle === 1 && Math.abs(err) < 0.15 && (c.boosting || c.nitro > 0.5);
+    return { throttle, brake, steer, handbrake: false, boost };
   }
 }
