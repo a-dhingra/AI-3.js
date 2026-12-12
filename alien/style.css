@@ -59,3 +59,17 @@ kbd {
   font: 600 13px var(--sans); touch-action: none; user-select: none; -webkit-user-select: none;
 }
 #buttons button:active { background: rgba(255, 79, 216, .35); }
+
+/* ── v2: score + combo ─────────────────────────────────────────────────────── */
+#help td.goal { color: #ffd6f6; padding-top: 8px; white-space: normal; font-size: 12px; }
+#score { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 180px; padding: 10px 18px; }
+#score .pts { font-size: 28px; font-weight: 800; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+#score .star { color: #ff4fd8; text-shadow: 0 0 12px #ff4fd8; }
+#score .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+#score.bump .pts { animation: bump .25s ease-out; }
+@keyframes bump { 40% { transform: scale(1.18); } }
+#combo { position: absolute; left: 50%; top: 100%; margin-top: 8px; transform: translateX(-50%); white-space: nowrap;
+  font-weight: 900; font-style: italic; font-size: 18px; color: #fff; text-shadow: 0 0 14px #ff4fd8, 0 2px 0 #7a3cff;
+  opacity: 0; transition: opacity .3s; }
+#combo.on { opacity: 1; }
+@media (pointer: coarse) { #score { top: 64px; } }

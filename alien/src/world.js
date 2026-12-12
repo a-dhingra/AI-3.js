@@ -2,6 +2,10 @@
 // The alien planet: rolling terrain, glowing crystal clusters, rocks, a
 // gradient sky with stars and a ringed planet, plus two small effect pools
 // (dust puffs and eye-blast orbs).
+//
+// v2: crystals have health. Three blasts shatter one (the world calls
+// onCrystalHit so the game can spawn shards, motes and sound); it regrows
+// after a while, and its collision circle is switched off in between.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 
@@ -99,7 +103,7 @@ export function createWorld(scene) {
 
   // ── Obstacles: crystal clusters + rocks ───────────────────────────────────
   const obstacles = []; // { x, z, r }
-  const crystals = [];  // { group, mat, x, z, r, base, hit }
+  const crystals = [];  // { group, mat, hue, o, x, z, r, base, hit, hp, alive, regrow, grow }
   const free = (x, z, r) => Math.hypot(x, z) > 6 && obstacles.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + r + 1.5);
   const place = (r, maxR) => {
     for (let tries = 0; tries < 50; tries++) {
@@ -128,9 +132,9 @@ export function createWorld(scene) {
       group.add(m);
     }
     scene.add(group);
-    const o = { x: spot.x, z: spot.z, r: 1.1 };
+    const o = { x: spot.x, z: spot.z, r: 1.1, off: false };
     obstacles.push(o);
-    crystals.push({ group, mat, ...o, base: 0.5, hit: 0, phase: rand() * 6 });
+    crystals.push({ group, mat, hue, o, ...o, base: 0.5, hit: 0, phase: rand() * 6, hp: 3, alive: true, regrow: 0, grow: 1 });
   }
 
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x4a3d66, roughness: 0.9, flatShading: true });
@@ -193,9 +197,20 @@ export function createWorld(scene) {
     sun.target.position.copy(focus);
 
     for (const c of crystals) {
+      if (!c.alive) {
+        if ((c.regrow -= dt) <= 0) {
+          c.alive = true; c.hp = 3; c.grow = 0; c.o.off = false; c.group.visible = true;
+          spawnDust(c.group.position, 8, 1.2, c.hue);
+        }
+        continue;
+      }
+      c.grow = Math.min(1, c.grow + dt * 1.2);
+      const ease = 1 - Math.pow(1 - c.grow, 3) + Math.sin(c.grow * Math.PI) * 0.15; // overshoot pop
       c.hit = Math.max(0, c.hit - dt * 1.5);
-      c.mat.emissiveIntensity = c.base + Math.sin(t * 1.5 + c.phase) * 0.2 + c.hit * 3;
-      c.group.scale.setScalar(1 + c.hit * 0.15);
+      c.mat.emissiveIntensity = c.base + Math.sin(t * 1.5 + c.phase) * 0.2 + c.hit * 3 + (3 - c.hp) * 0.35;
+      c.group.scale.setScalar(ease * (1 + c.hit * 0.15));
+      // damaged crystals tremble
+      c.group.rotation.z = c.hp < 3 ? Math.sin(t * 40) * 0.015 * (3 - c.hp) : 0;
     }
 
     for (const d of dust) {
@@ -214,10 +229,15 @@ export function createWorld(scene) {
       o.g.position.addScaledVector(o.v, dt);
       o.g.children[1].scale.setScalar(1 + Math.sin(t * 40) * 0.15);
       const p = o.g.position;
-      const hit = crystals.find((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.r + 0.3 && p.y < c.group.position.y + 3.5);
+      const hit = crystals.find((c) => c.alive && Math.hypot(c.x - p.x, c.z - p.z) < c.r + 0.3 && p.y < c.group.position.y + 3.5);
       if (hit) {
         hit.hit = 1;
+        hit.hp--;
         spawnDust(p, 10, 2.5, o.color);
+        const shattered = hit.hp <= 0;
+        if (shattered) { hit.alive = false; hit.o.off = true; hit.regrow = 25; }
+        api.onCrystalHit?.(hit, p.clone(), shattered);
+        if (shattered) hit.group.visible = false;
         killOrb(i);
       } else if (p.y < heightAt(p.x, p.z)) {
         spawnDust(p, 6, 1.5, o.color);
@@ -228,5 +248,6 @@ export function createWorld(scene) {
     }
   }
 
-  return { obstacles, spawnDust, spawnOrb, update };
+  const api = { obstacles, crystals, spawnDust, spawnOrb, update, onCrystalHit: null };
+  return api;
 }
