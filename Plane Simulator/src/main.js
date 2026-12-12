@@ -3,6 +3,10 @@
 // fixed-step physics loop, key actions, navigation guidance, landing
 // ratings, crash effects and per-frame updates of model, cockpit, camera,
 // HUD and audio.
+//
+// v2: wing-tip vapour trails, physics-driven camera shake (stall buffet,
+// G-load, runway roll, touchdown and crash impacts) and a bloom pass so
+// lights, afterburners and the sun glow.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { aircraftById } from './specs.js';
@@ -17,6 +21,11 @@ import { FlightAudio } from './audio.js';
 import { CameraRig, VIEWS } from './camera.js';
 import { glowTexture } from './parts.js';
 import * as HUD from './hud.js';
+import { WingTrails } from './trails.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const D = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
@@ -39,8 +48,21 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 150000);
+
+// Bloom through an MSAA HDR target; the threshold keeps the daylit world crisp
+// and lets only real light sources (and the sun) bleed.
+const pixelRatio = Math.min(devicePixelRatio, 2);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * pixelRatio, innerHeight * pixelRatio, { type: THREE.HalfFloatType, samples: 4 }));
+composer.setPixelRatio(pixelRatio);
+composer.setSize(innerWidth, innerHeight);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.4, 0.5, 1.4);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 });
@@ -56,6 +78,9 @@ const sea = terrain.getObjectByName('sea');
 const input = createInput(canvas, inputSettings);
 const audio = new FlightAudio();
 const rig = new CameraRig(camera);
+const trails = new WingTrails(scene);
+const HUMIDITY = { clear: 0.65, scattered: 0.85, cloudy: 1 };
+let shakeKick = 0; // impulse shake (touchdown, crash), decays
 
 // ── Per-flight state ─────────────────────────────────────────────────────────
 let env = null;          // sky / lights for the chosen time and weather
@@ -78,6 +103,9 @@ function setEnvironment() {
   town.material.emissive.set(night > 0.3 ? '#ffffff' : '#000000');
   town.material.emissiveIntensity = night * 0.9;
   sea.material.color.set(night > 0.8 ? '#0a1a28' : '#1d4a66');
+  // Daylight: only the sun should bloom. Night: lights get a soft halo.
+  bloom.threshold = night > 0.8 ? 0.85 : night > 0.3 ? 1.6 : 2.4;
+  bloom.strength = night > 0.8 ? 0.8 : 0.35;
 }
 
 function disposeCraft() {
@@ -98,7 +126,8 @@ function loadCraft() {
   const cockpit = buildCockpit(ctx);
   scene.add(ctx.root);
   const fm = new FlightModel(spec, world, ctx.hull);
-  craft = { spec, ctx, cockpit, fm };
+  const tip = (name, sx) => ctx.hull.find((h) => h.name === name)?.p ?? new THREE.Vector3(sx * spec.span / 2, 0, 0);
+  craft = { spec, ctx, cockpit, fm, tips: [tip('tipL', -1), tip('tipR', 1)] };
 }
 
 /** Put the aircraft at the start position chosen in the menu. */
@@ -124,6 +153,8 @@ function placeCraft(start = settings.start) {
   }
   fm.lights = true;
   fm.night = TIMES[settings.time].night;
+  trails.clear();
+  shakeKick = 0;
   syncModel(0);
 }
 
@@ -158,13 +189,17 @@ function startFlight() {
   audio.start(craft.spec.engine.type);
   rig.set(1);
   rig.smoothYaw = null;
-  rig.orbit.yaw = -craft.fm.tel.heading + 2.4;
+  rig.orbit.yaw = -headingOf(craft.fm) + 2.4;
   clearCrash();
   state = 'flying';
   acc = 0;
   HUD.showScreen(null);
   HUD.toast(settings.start === 'runway' ? 'Release the parking brake (P), then full throttle (R)' : `${craft.spec.name} · ${STARTS_LABEL[settings.start]}`, 4000);
 }
+// Heading straight from the attitude. fm.tel is empty until the first physics
+// step after a reset, and reading tel.heading there made the orbit yaw NaN.
+const _eul = new THREE.Euler();
+function headingOf(fm) { return -_eul.setFromQuaternion(fm.quat, 'YXZ').y; }
 const STARTS_LABEL = { approach: 'cleared to land', cruise: 'you have control' };
 
 function toMenu() {
@@ -174,7 +209,7 @@ function toMenu() {
   loadCraft();
   placeCraft('runway');
   rig.set(2);
-  rig.orbit = { yaw: -craft.fm.tel.heading + 2.3, pitch: 0.12, zoom: 1.1 };
+  rig.orbit = { yaw: -headingOf(craft.fm) + 2.3, pitch: 0.12, zoom: 1.1 };
   audio.pause();
   HUD.showScreen('menu');
 }
@@ -222,6 +257,7 @@ function onEvent(ev, fm) {
     HUD.toast(`${r[0]} · ${fpm} ft/min${onRunway ? '' : ' · off the runway!'}`, 3500, r[1]);
     audio.burst(1400, 0.35, Math.min(0.6, 0.15 + ev.sink * 0.1));
     audio.burst(120, 0.3, Math.min(0.8, ev.sink * 0.2));
+    shakeKick = Math.min(1.2, shakeKick + ev.sink * 0.3);
   } else if (ev.type === 'tailstrike') {
     if (!fm._tailWarned) { HUD.toast('TAIL STRIKE · less pitch on rotation/flare', 2500, 'bad'); fm._tailWarned = true; setTimeout(() => { fm._tailWarned = false; }, 3000); }
   } else if (ev.type === 'crash') {
@@ -250,6 +286,7 @@ function startCrash(reason, fm) {
   crashFx = { group, puffs };
   if (rig.mode === 0) rig.set(2);
   fm.vel.set(0, 0, 0);
+  shakeKick = 2;
   audio.burst(80, 1.8, 1.0);
   audio.burst(400, 1.0, 0.5);
   $('crashReason').textContent = reason;
@@ -330,6 +367,34 @@ function frame() {
   tel.nav = computeNav(fm);
 
   rig.update(dt, fm, spec, ctx.root, input.look, ground, towers);
+
+  // Vapour off the wing tips when the wing is loaded: G above ~2.5 or angle of
+  // attack within a few degrees of the stall. Humid weather makes it thicker.
+  if (state === 'flying' || state === 'menu') {
+    const V = tel.V ?? 0;
+    const gWork = clamp((Math.abs(tel.g ?? 1) - 2.4) / 3, 0, 1);
+    const aWork = fm.onGround ? 0 : clamp(((tel.alpha ?? 0) - (spec.alphaStall - 7 * D)) / (5 * D), 0, 1) * 0.7;
+    const vapour = state === 'menu' ? 0 : Math.max(gWork, aWork) * clamp((V - 45) / 40, 0, 1) * HUMIDITY[settings.weather];
+    ctx.root.updateMatrixWorld();
+    trails.update(dt, craft.tips, ctx.root, vapour, spec.span, camera.position);
+  }
+
+  // Camera shake: buffet near the stall, strain under G, runway rumble, impacts.
+  shakeKick *= Math.exp(-3.5 * dt);
+  if (state === 'flying' || state === 'crashed') {
+    const nearStall = fm.onGround ? 0 : clamp(((tel.alpha ?? 0) - (spec.alphaStall - 3 * D)) / (3 * D), 0, 1);
+    const gStrain = clamp((Math.abs(tel.g ?? 1) - 4) / 6, 0, 0.35);
+    const roll = fm.onGround ? clamp((tel.groundSpeed ?? 0) / 90, 0, 0.25) : 0;
+    const burner = (fm.ab ?? 0) * 0.12;
+    const k = (nearStall * 0.7 + gStrain + roll + burner + shakeKick) * (rig.mode <= 1 ? 1 : 0.4);
+    if (k > 0.003) {
+      const t = performance.now() / 1000;
+      const f = 1 + nearStall; // buffet is faster and rougher
+      camera.rotateX((Math.sin(t * 31 * f) + Math.sin(t * 57 * f)) * 0.0022 * k);
+      camera.rotateY((Math.sin(t * 43 * f) + Math.cos(t * 23)) * 0.0016 * k);
+      camera.rotateZ(Math.sin(t * 37 * f) * 0.002 * k);
+    }
+  }
   cockpit.update(dt, fm, tel, rig.mode === 0 && state !== 'menu');
 
   const shadowSize = Math.max(30, spec.shadow * (rig.mode === 0 ? 0.6 : 1));
@@ -357,10 +422,10 @@ function frame() {
     audio.update(fm.spool, fm.ab, fm.tel.V ?? 0, fm.tel.stall, rig.mode === 0);
   }
 
-  renderer.render(scene, camera);
+  composer.render();
   input.endFrame();
 }
 frame();
 
 // Debug hook for automated tests.
-window.__sim = { get craft() { return craft; }, get state() { return state; }, settings, startFlight, toMenu, placeCraft, computeNav, rig, scene, camera, renderer };
+window.__sim = { get craft() { return craft; }, get state() { return state; }, settings, startFlight, toMenu, placeCraft, computeNav, rig, scene, camera, renderer, trails, bloom };

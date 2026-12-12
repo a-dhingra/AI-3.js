@@ -52,14 +52,7 @@ function runwayTexture(ap) {
       g.fillRect(x, L - 36, 1.8, 30);
       g.fillRect(W - x - 1.8, L - 36, 1.8, 30);
     }
-    g.save();
-    g.translate(W / 2, L - 48);
-    g.font = 'bold 20px sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'bottom';
-    g.scale(0.8, 1);
-    g.fillText(num, 0, 0);
-    g.restore();
+    // (The runway designator is a separate high-resolution decal: see numberDecal.)
     // aiming points + touchdown zone marks
     if (L > 1500) {
       g.fillRect(W * 0.18, L - 400 - 45, 8, 45); g.fillRect(W * 0.82 - 8, L - 400 - 45, 8, 45);
@@ -75,6 +68,40 @@ function runwayTexture(ap) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 16;
   return t;
+}
+
+/**
+ * Runway designator ("36", "18" …) as its own crisp decal. The runway texture
+ * covers ~1.3 px per metre along its length, far too coarse for 20 m glyphs.
+ */
+function numberDecal(ap, num, flip) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(232,232,226,0.88)';
+  g.font = '900 420px "Helvetica Neue", Arial, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.save();
+  g.translate(256, 270);
+  g.scale(0.62, 1.12); // painted designators are tall and narrow
+  g.fillText(num, 0, 0);
+  g.restore();
+  // Weathering: knock a little paint off so it sits in the asphalt.
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 1400; i++) {
+    g.fillStyle = `rgba(0,0,0,${Math.random() * 0.35})`;
+    g.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 5, 2 + Math.random() * 5);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 16;
+  const mat = new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.7,
+    polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+  const size = Math.min(22, ap.width * 0.46);
+  const m = slab(ap, flip ? ap.length / 2 - 58 : -ap.length / 2 + 58, 0, size, size, mat, 0.17);
+  if (flip) m.rotation.y += Math.PI;
+  return m;
 }
 
 /** Flat rectangle in runway-local coordinates. */
@@ -134,6 +161,7 @@ export function buildAirports() {
     const W = ap.width, L = ap.length;
     const rwMat = new THREE.MeshStandardMaterial({ map: runwayTexture(ap), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     group.add(slab(ap, 0, 0, L, W, rwMat, 0.15));
+    group.add(numberDecal(ap, ap.ends[0], false), numberDecal(ap, ap.ends[1], true));
     for (const p of ap.paved) {
       const isApron = p.wid > 100 && p.len > 100;
       group.add(slab(ap, p.along, p.across, p.len, p.wid, isApron ? concrete : asphalt, 0.1));
