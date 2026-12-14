@@ -1,6 +1,6 @@
 # AI-3.js ✦
 
-Five [three.js](https://threejs.org) apps where every model, texture, track, island and sound is generated in code:
+Six [three.js](https://threejs.org) apps where every model, texture, track, island and sound is generated in code:
 no asset files, no build step, no framework. Open `index.html` for a launcher gallery.
 
 | App | Folder | What it is |
@@ -10,6 +10,7 @@ no asset files, no build step, no framework. Open `index.html` for a launcher ga
 | **Apex Rush** 🏁 | [`car-racing/`](./car-racing/) | Arcade racing: five vehicles, up to seven AI rivals, two circuits, keyboard, gamepad or touch. |
 | **Skyward** ✈️ | [`Plane Simulator/`](./Plane%20Simulator/) | Flight sim: five aircraft, an island with two airports, live 3D cockpits and five camera views. |
 | **Six Legs** 🐜 | [`six-legs/`](./six-legs/) | Open-world exploration as an ant: climb anything across three giant worlds. |
+| **This is Farta** 💨 | [`this-is-farta/`](./this-is-farta/) | First-person comedy survival: scavenge dodgy food in a ruined city and gas the zombies with the results. |
 
 Each folder has its own README with controls and an explanation of how it works.
 
@@ -54,5 +55,5 @@ jsDelivr CDN, so you need an internet connection but nothing to install.
 - **Fix:** compass labels overlapped. The compass now has two lanes, and crowded markers collapse to icons.
 
 **Repository**
-- The root used to hold a duplicate copy of Three.js Odyssey. It's now a launcher gallery for all five apps.
-- Every game exposes a small debug handle for tinkering in the console and for automated tests: `apexRush`, `__sim`, `zib`, `sixlegs`.
+- The root used to hold a duplicate copy of Three.js Odyssey. It's now a launcher gallery for every app.
+- Every game exposes a small debug handle for tinkering in the console and for automated tests: `apexRush`, `__sim`, `zib`, `sixlegs`, `farta`.
