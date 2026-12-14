@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>This is Farta</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%92%A8%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="flash"></div>
+    <div id="bubbles"></div>
+    <div id="vitals">
+      <div id="hearts"></div>
+      <div id="hungerbox"><i id="hunger"></i><span>FOOD</span></div>
+    </div>
+    <div id="dayinfo"><div id="day"></div><div id="left"></div></div>
+    <div id="score"></div>
+    <div id="arrow"></div>
+    <div id="reticle"></div>
+    <div id="prompt"></div>
+    <div id="mirror"><i id="mirrorglass"></i><span>REAR VIEW</span></div>
+    <div id="toast"></div>
+    <div id="belly">
+      <div id="tummy"><div class="gas"></div><span id="tummytxt"></span></div>
+      <div id="slots"></div>
+    </div>
+    <div id="touch">
+      <div id="joy"><div id="knob"></div></div>
+      <div class="tb"><button data-code="Next">SWAP</button><button data-code="Use">EAT</button><button data-code="Fart" class="big">FART</button></div>
+    </div>
+  </div>
+  <div id="shout"></div>
+
+  <div id="menu" class="overlay">
+    <div class="panel">
+      <h1><small>THIS IS</small>FARTA</h1>
+      <p class="tag">The world ended. Lunch did not. Eat what you can find, then let the zombies have it.</p>
+      <button id="start" class="go">LET IT RIP</button>
+      <div id="foods"></div>
+      <div class="keys">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span><span><kbd>Shift</kbd> run</span><span><kbd>Mouse</kbd> look</span><span><kbd>Click</kbd> or <kbd>Space</kbd> turn and toot</span><span><kbd>E</kbd> search / eat</span><span><kbd>1</kbd>–<kbd>5</kbd> or <kbd>Q</kbd> pick your gas</span><span><kbd>Esc</kbd> pause</span><span><kbd>M</kbd> mute</span>
+      </div>
+      <div class="opts">
+        <label><input type="checkbox" id="opt-spin" /> Spin camera <small>turn off if it makes you dizzy</small></label>
+        <label><input type="checkbox" id="opt-mirror" /> Rear-view mirror</label>
+        <label><input type="checkbox" id="opt-auto" /> Auto-toot <small>fires when a zombie is close</small></label>
+      </div>
+      <p class="fine">Best score <b id="menu-best">0</b></p>
+    </div>
+  </div>
+
+  <div id="pause" class="overlay hidden"><div class="panel small"><h2>HOLDING IT IN</h2><p class="tag">Not for too long. It is bad for you.</p><button id="resume" class="go">KEEP TOOTING</button><button id="quit" class="ghost">Quit to menu</button></div></div>
+
+  <div id="over" class="overlay hidden"><div class="panel small"><h2 id="o-title"></h2><p id="o-why" class="tag"></p><p class="ranklabel">Your rank</p><div id="o-rank"></div><div id="o-score"></div><p id="o-stats" class="fine"></p><button id="again" class="go">ONE MORE TOOT</button></div></div>
+
+  <div id="loading">warming up the beans...</div>
+  <pre id="err" class="hidden"></pre>
+  <script>
+    const showErr = (m) => { const e = document.getElementById('err'); e.classList.remove('hidden'); e.textContent += m + '\n'; };
+    addEventListener('error', (e) => showErr('Error: ' + e.message + ' @ ' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+    addEventListener('unhandledrejection', (e) => showErr('Promise: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
