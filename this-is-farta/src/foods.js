@@ -45,13 +45,23 @@ export const MAX_TOOTS = 9;
 // No colour, no gas. Boring, but it fills you up.
 export const SAFE = {
   cracker: { name: 'Plain Cracker', food: 38, eat: ['Dry. Beige. Zero toots.', 'A very sensible cracker.', 'My tummy feels... fine? Boring.'] },
+  tin: { name: 'Mystery Tin', food: 14, color: '#ff5fd2', blurb: 'No label. Could be anything. Eaten on the spot.',
+    eat: ['No label. What could possibly go wrong?', 'The tin just said "Contents: Yes".', 'Tastes like... a surprise.', 'It was humming before I opened it.'] },
 };
+// What a mystery tin does, about a second after you eat it. Weights add up to 100.
+export const MYSTERY = [
+  { id: 'burp', w: 30, title: '*BURP*', sub: ['That\'s it? That\'s all you\'ve got?', 'Excuse me. Nothing else happened.', 'A burp. The tin was mostly air.'] },
+  { id: 'squeak', w: 25, title: '*squeak*', sub: ['That was adorable. Nearby zombies are confused.', 'Like a tiny duck. Zombies looked around.'] },
+  { id: 'trumpet', w: 30, title: 'TRUMPET BLAST!', sub: ['Two free toots! The tummy plays jazz now.'] },
+  { id: 'sbd', w: 15, title: 'SILENT... BUT DEADLY', sub: ['Nobody heard it. EVERYBODY smelled it.', 'Not a sound. The whole street fell over.'] },
+];
+export function rollMystery() { let r = Math.random() * 100; for (const m of MYSTERY) if ((r -= m.w) < 0) return m; return MYSTERY[0]; }
 export const info = (id) => GAS[id] || SAFE[id];
 
 // What containers and the street hand out (the fartichoke is placed separately).
 export function randomFood() {
   const r = Math.random();
-  return r < 0.32 ? 'beans' : r < 0.52 ? 'cabbage' : r < 0.68 ? 'cheese' : r < 0.84 ? 'prunes' : 'cracker';
+  return r < 0.3 ? 'beans' : r < 0.48 ? 'cabbage' : r < 0.63 ? 'cheese' : r < 0.78 ? 'prunes' : r < 0.89 ? 'tin' : 'cracker';
 }
 
 // ── Models ───────────────────────────────────────────────────────────────────
@@ -97,6 +107,15 @@ const BUILD = {
       g.add(mesh(new THREE.IcosahedronGeometry(0.08 + (i % 3) * 0.025, 0), i % 2 ? m : m2, Math.cos(a) * 0.17, y, Math.sin(a) * 0.17));
     }
     for (let i = 0; i < 4; i++) { const l = mesh(new THREE.ConeGeometry(0.035, 0.24, 4), mat('#ffe9a0', 0.6), Math.cos(i * 1.57) * 0.05, 0.28, Math.sin(i * 1.57) * 0.05); l.rotation.set(Math.sin(i * 1.57) * 0.4, 0, -Math.cos(i * 1.57) * 0.4); g.add(l); }
+  },
+  tin(g) {   // a dented, label-less can with a scribbled question mark
+    const can = mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.32, 14), mat('#b4b4b4', 0)); can.rotation.z = 0.12; g.add(can);
+    const dent = mesh(new THREE.SphereGeometry(0.06, 6, 5), mat('#8a8a8a', 0), 0.12, 0.03, 0.04); dent.scale.set(0.4, 1, 1); g.add(dent);
+    for (const y of [0.165, -0.165]) { const r = mesh(new THREE.TorusGeometry(0.14, 0.012, 5, 16), mat('#d0d0d0', 0), y * 0.12, y, 0); r.rotation.x = Math.PI / 2; g.add(r); }
+    const q = new THREE.Group(), pink = mat('#ff5fd2', 0.6);
+    const hook = mesh(new THREE.TorusGeometry(0.05, 0.018, 5, 12, Math.PI * 1.4), pink, 0, 0.04, 0); hook.rotation.z = -0.5; q.add(hook);
+    q.add(mesh(new THREE.BoxGeometry(0.03, 0.05, 0.03), pink, 0.005, -0.03, 0), mesh(new THREE.SphereGeometry(0.02, 6, 5), pink, 0.005, -0.09, 0));
+    for (let i = 0; i < 2; i++) { const c = q.clone(); c.position.set(0, 0.02, 0); c.rotation.y = i * Math.PI; c.children.forEach((m) => { m.position.z += 0.145; }); g.add(c); }
   },
   cracker(g) {
     for (let i = 0; i < 3; i++) { const c = mesh(new THREE.BoxGeometry(0.32, 0.03, 0.32), mat('#cfcfcf', 0.1), i * 0.02, i * 0.045 - 0.04, 0); c.rotation.y = i * 0.5; g.add(c); }

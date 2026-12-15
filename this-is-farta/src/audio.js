@@ -96,9 +96,9 @@ export function createAudio() {
   }
 
   function say(text, { pitch = 0.1, rate = 0.85 } = {}) {
-    if (muted || !window.speechSynthesis) return;
+    if (muted || !window.speechSynthesis) return false;
     const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.pitch = pitch; u.rate = rate; u.volume = 1;
-    speechSynthesis.speak(u);
+    speechSynthesis.speak(u); return true;
   }
 
   return {
@@ -106,7 +106,7 @@ export function createAudio() {
     stopMusic() { clearInterval(timer); timer = null; },
     toggleMute() { muted = !muted; if (ctx) master.gain.value = muted ? 0 : 0.8; if (muted) window.speechSynthesis?.cancel(); return muted; },
     duck(on) { if (ctx) music.gain.setTargetAtTime(on ? 0.02 : 0.32, ctx.currentTime, 0.1); },
-    fart, say,
+    fart, say, hush() { window.speechSynthesis?.cancel(); },
     squeak() { if (ensure()) fart({ dur: 0.22, f0: 380, f1: 640, wob: 0.1, air: 0.1, stutter: 0 }, 0.35); },
     raspberry(v = 0.4) { if (ensure()) fart({ dur: 0.9, f0: 300, f1: 110, wob: 0.5, air: 0.2, stutter: 0.1 }, v); },
     munch() { for (let i = 0; i < 4; i++) { noise(0.09, { vol: 0.4, freq: 1400 - i * 120, to: 500, delay: i * 0.17, q: 2 }); tone(150, 0.07, { vol: 0.15, to: 90, delay: i * 0.17 }); } },
@@ -125,6 +125,10 @@ export function createAudio() {
     pickup(gold) { (gold ? [0, 4, 7, 12, 16, 19, 24] : [0, 7, 12]).forEach((n, i) => tone(523 * Math.pow(2, n / 12), 0.3, { type: 'triangle', vol: 0.18, delay: i * 0.07 })); },
     day() { [0, 0, 0, 5, 7, 12].forEach((n, i) => tone(196 * Math.pow(2, n / 12), 0.35, { type: 'sawtooth', vol: 0.16, lp: 1300, delay: i * 0.14 })); },
     over() { [7, 6, 5, 4].forEach((n, i) => tone(196 * Math.pow(2, n / 12), i === 3 ? 1.2 : 0.35, { type: 'sawtooth', vol: 0.22, lp: 900, delay: i * 0.38, vib: 6 })); },
+    burp() { if (!ensure()) return; tone(92, 0.55, { type: 'sawtooth', vol: 0.4, to: 70, lp: 420, attack: 0.03, vib: 9 }); noise(0.5, { vol: 0.2, freq: 300, type: 'bandpass', q: 3 }); },
+    trumpet() { if (!ensure()) return; fart({ dur: 1.0, f0: 230, f1: 240, wob: 0.04, air: 0.05, stutter: 0 }, 0.6); [0, 4, 7, 12].forEach((n, i) => tone(349 * Math.pow(2, n / 12), i === 3 ? 0.5 : 0.16, { type: 'sawtooth', vol: 0.14, lp: 1800, delay: 0.9 + i * 0.13 })); },
+    sbd() { noise(1.6, { vol: 0.05, freq: 3000, type: 'highpass' }); tone(50, 2, { vol: 0.25, to: 40, delay: 0.6 }); },
+    radio(v = 1) { if (!ensure()) return; noise(0.35 * v, { vol: 0.18, freq: 2400, type: 'bandpass', q: 0.7 }); tone(1400, 0.08, { type: 'square', vol: 0.03, to: 700, delay: 0.25 * v }); },
     drum() { tone(95, 0.45, { vol: 0.9, to: 40 }); noise(0.5, { vol: 0.4, freq: 240, out: wet }); },
   };
 }

@@ -9,7 +9,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-import { GAS, GAS_IDS, MAX_TOOTS, info, foodModel, randomFood } from './foods.js';
+import { GAS, GAS_IDS, MAX_TOOTS, SAFE, MYSTERY, rollMystery, info, foodModel, randomFood } from './foods.js';
 import { buildCity, makeContainer, PITCH } from './city.js';
 import { Puffs, Bits, Rings, makeAsh } from './fx.js';
 import { Zombies } from './zombies.js';
@@ -18,6 +18,7 @@ import { createHands } from './hands.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createHud } from './hud.js';
+import { createRadio } from './radio.js';
 
 const $ = (id) => document.getElementById(id);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -70,7 +71,7 @@ addEventListener('resize', resize);
 // ── World ────────────────────────────────────────────────────────────────────
 await Promise.race([document.fonts?.load('40px Bangers'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});   // signs are painted with it
 const city = buildCity(scene), puffs = new Puffs(scene), bits = new Bits(scene), rings = new Rings(scene), ash = makeAsh(scene);
-const input = createInput(canvas), audio = createAudio(), hud = createHud(camera);
+const input = createInput(canvas), audio = createAudio(), hud = createHud(camera), radio = createRadio(audio);
 
 const containers = [];
 {
@@ -112,7 +113,7 @@ function updateBlobs() {
 
 // ── Game state ───────────────────────────────────────────────────────────────
 const player = { pos: new THREE.Vector3(6, 0, 14), yaw: 0, pitch: 0, bob: 0, iframe: 0, knock: new THREE.Vector3(), eat: 0 };
-const g = { mode: 'menu', day: 1, score: 0, hearts: 5, hunger: 100, toots: {}, sel: 'beans', left: 0, toSpawn: 0, spawnT: 0, breakT: 0, cool: 0, combo: 0, comboT: 0, starve: 0, gassed: 0, kicks: 0, time: 0 };
+const g = { mode: 'menu', day: 1, score: 0, hearts: 5, hunger: 100, toots: {}, sel: 'beans', left: 0, toSpawn: 0, spawnT: 0, breakT: 0, cool: 0, combo: 0, comboT: 0, starve: 0, gassed: 0, kicks: 0, tins: 0, time: 0 };
 let fart = null, sup = null, shakeK = 0, slow = 1, foods = [], timers = [], hero = null;
 
 const game = {
@@ -130,7 +131,10 @@ const game = {
     const p = z.pts * g.combo; g.score += p; hud.points(p, z.pos.clone().setY(1.9));
     if (g.combo > 1) hud.shout(['DOUBLE TOOT!', 'TRIPLE TOOT!', 'MEGA TOOT!', 'MASS EVACUATION!'][Math.min(3, g.combo - 2)], GAS[z.gas || 'farti'].color, 0.8, 1.3, true);
     else if (!chain) hud.shout(pick(['BRAAAP!', 'PFFFFT!', 'TOOT!', 'PARP!', 'BLORT!', 'THRRRP!']), GAS[z.gas || 'farti'].color, 0.75, 0.9, true);
-    if (g.left === 0 && g.breakT <= 0) { g.breakT = 5; later(1.5, () => hud.toast(`DAY ${g.day} SURVIVED`, 'The air will never be the same. +1 heart', '#fff', 3)); g.hearts = Math.min(5, g.hearts + 1); }
+    if (g.left === 0 && g.breakT <= 0) {
+      g.breakT = 10; later(1.5, () => hud.toast(`DAY ${g.day} SURVIVED`, 'The air will never be the same. +1 heart', '#fff', 3)); g.hearts = Math.min(5, g.hearts + 1);
+      later(3.2, () => { if (g.mode === 'play' || g.mode === 'super') radio.play({ day: g.day, gassed: g.gassed, kicks: g.kicks, hearts: g.hearts, tins: g.tins }); });   // a word from Radio Rubble before dawn
+    }
   },
   intoPit() { g.score += 500; hud.shout('WELL DONE! +500', '#ffc61a', 1); },
 };
@@ -140,7 +144,7 @@ const later = (t, fn) => timers.push({ t, fn });
 // ── Food in the world ────────────────────────────────────────────────────────
 function dropFood(id, pos, from = null) {
   const m = foodModel(id), gr = new THREE.Group(); gr.add(m); gr.position.copy(from || pos);
-  const halo = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: GAS[id]?.color || '#dddddd', transparent: true, opacity: 0.85, depthWrite: false })); gr.add(halo);
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: info(id).color || '#dddddd', transparent: true, opacity: 0.85, depthWrite: false })); gr.add(halo);
   scene.add(gr); const f = { id, gr, m, halo, pos: pos.clone(), from: from?.clone(), t: 0 }; foods.push(f);
   if (id === 'farti') { m.scale.setScalar(1.5); beam.position.copy(pos).setY(35); beam.visible = true; }
   return f;
@@ -157,7 +161,8 @@ function eat(f) {
   const def = info(f.id), gas = GAS[f.id]; removeFood(f);
   player.eat = 1.1; fp.hold(foodModel(f.id));
   g.hunger = Math.min(100, g.hunger + def.food); g.score += 25; audio.munch(); later(0.75, () => audio.rumble());
-  hud.toast(def.name, pick(def.eat), gas?.color || '#ddd');
+  hud.toast(def.name, pick(def.eat), def.color || '#ddd');
+  if (f.id === 'tin') { g.tins++; later(1.3, () => mystery()); }
   if (!gas) return;
   if (f.id === 'farti') { later(0.8, () => { audio.pickup(true); hud.shout('SUPER TOOT READY', gas.color, 0.9, 1.6); }); }
   const room = Math.max(0, MAX_TOOTS - tummy()), n = f.id === 'farti' ? 1 : Math.min(gas.toots, room); g.toots[f.id] += n;
@@ -171,6 +176,32 @@ function oopsie() {
   g.toots[id]--; audio.fart(GAS[id].synth, 0.8); game.shake(0.3); hud.shout('OOPSIE!', GAS[id].color, 1); hud.toast('TUMMY TOO FULL', 'Everyone heard that. EVERYONE.', GAS[id].color);
   puffs.burst(new THREE.Vector3(player.pos.x, 0.8, player.pos.z), 24, 3, { color: GAS[id].color, size: 0.6, life: 2 });
   for (let i = 0; i < 2 && g.toSpawn > 0; i++) if (zombies.spawn(g.day)) g.toSpawn--;
+}
+// A mystery tin rolls its outcome a moment after you eat it (see MYSTERY in foods.js).
+function mystery(force) {
+  if (g.mode === 'super') { later(1, () => mystery(force)); return; } if (g.mode !== 'play') return;
+  const m = MYSTERY.find((o) => o.id === force) || rollMystery(), pink = SAFE.tin.color, here = player.pos.clone().setY(0.8);
+  let sub = pick(m.sub);
+  if (m.id === 'burp') { audio.burp(); act.empty = 1.1; game.shake(0.15); }
+  else if (m.id === 'squeak') {
+    audio.squeak(); puffs.burst(here, 10, 1.2, { color: pink, size: 0.3, life: 1.2, alpha: 0.4 });
+    for (const z of zombies.alive()) if (z.state !== 'rise' && z.state !== 'lunge' && z.pos.distanceTo(player.pos) < 4.5) {
+      z.vel.copy(z.pos).sub(player.pos).setY(0).normalize().multiplyScalar(4); zombies.set(z, 'stagger'); hud.bubble(pick(['Huh?', 'Was that a duck?', '???', 'Aww.']), (o) => zombies.headPos(z, o), 1.4);
+    }
+  } else if (m.id === 'trumpet') {
+    audio.trumpet(); game.shake(0.35); puffs.burst(here, 26, 3, { color: pink, size: 0.5, life: 1.6, alpha: 0.45 });
+    const id = pick(['beans', 'cabbage', 'cheese', 'prunes']), n = Math.min(2, MAX_TOOTS - tummy());
+    g.toots[id] += n; if (n && !g.toots[g.sel]) g.sel = id;
+    sub = n ? `+${n} ${GAS[id].name}. The tummy plays jazz now.` : 'Tummy too full to keep any of it. Lovely tune though.';
+  } else {                                                        // silent but deadly: everyone close, any direction
+    audio.sbd(); rings.add(player.pos.clone(), GAS.cabbage.color, 10, 1.6);
+    for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; puffs.add(here, new THREE.Vector3(Math.cos(a), 0.05, Math.sin(a)).multiplyScalar(4 + Math.random() * 3), { color: GAS.cabbage.color, size: 0.5, grow: 3, life: 1.8, alpha: 0.18, drag: 1.2 }); }
+    for (const z of zombies.alive()) {
+      const d = z.pos.distanceTo(player.pos); if (d > 10 || (z.state === 'rise' && z.t < 0.7)) continue;
+      later(0.3 + d / 9, () => { if (g.mode === 'play' && zombies.gassed(z, 'cabbage', z.pos.clone().sub(player.pos).setY(0).normalize())) game.defeated(z); });
+    }
+  }
+  hud.toast(m.title, sub, pink, 2.8);
 }
 function openContainer(c) {
   c.setOpen(true); act.reach = 0.35; audio.open(); g.score += 10;
@@ -295,18 +326,18 @@ function newDay(first) {
   hud.toast(...(first ? ['FIND FOOD. MAKE GAS.', 'If it has colour, it has gas. Follow the golden beam!'] : g.day === 2 ? ['NEW ZOMBIES', 'Joggers are fast. Nose pegs block cabbage gas.'] : g.day === 3 ? ['CHONKS ARE HERE', 'Big fellas need two toots.'] : ['RESTOCKED', 'More zombies. More snacks. More regret.']), '#fff', 4.5);
 }
 function start() {
-  zombies.clear(); for (const f of foods.slice()) removeFood(f); timers = []; fart = sup = null; slow = 1; shakeK = 0; puffs.list.length = 0;
-  Object.assign(g, { mode: 'play', day: 1, score: 0, hearts: 5, hunger: 85, toots: { beans: 2, cabbage: 1, cheese: 0, prunes: 0, farti: 0 }, sel: 'beans', breakT: 0, cool: 0, combo: 0, comboT: 0, starve: 0, gassed: 0, kicks: 0, time: 0 });
+  zombies.clear(); radio.reset(); for (const f of foods.slice()) removeFood(f); timers = []; fart = sup = null; slow = 1; shakeK = 0; puffs.list.length = 0;
+  Object.assign(g, { mode: 'play', day: 1, score: 0, hearts: 5, hunger: 85, toots: { beans: 2, cabbage: 1, cheese: 0, prunes: 0, farti: 0 }, sel: 'beans', breakT: 0, cool: 0, combo: 0, comboT: 0, starve: 0, gassed: 0, kicks: 0, tins: 0, time: 0 });
   player.pos.set(6, 0, 14); player.yaw = 0.35; player.pitch = 0; player.iframe = 0; player.eat = 0; player.knock.set(0, 0, 0); city.flow(6, 14);
   $('menu').classList.add('hidden'); $('over').classList.add('hidden'); $('pause').classList.add('hidden'); hud.show(true); hud.cinema(false); hands.visible = true; input.active = true; input.lock(); audio.start(); audio.duck(false);
   newDay(true);
 }
-function pause() { if (g.mode !== 'play') return; g.mode = 'pause'; input.active = false; input.unlock(); $('pause').classList.remove('hidden'); audio.duck(true); }
+function pause() { if (g.mode !== 'play') return; g.mode = 'pause'; input.active = false; input.unlock(); $('pause').classList.remove('hidden'); audio.duck(true); audio.hush(); }
 function resume() { if (g.mode !== 'pause') return; g.mode = 'play'; input.active = true; $('pause').classList.add('hidden'); input.lock(); audio.duck(false); }
 input.onUnlock = pause;
 const RANKS = [[0, 'Rookie Tooter'], [1500, 'Apprentice Parper'], [4000, 'Captain Cabbage'], [8000, 'Baron von Bean'], [15000, 'Duchess or Duke of Dutch Ovens'], [28000, 'Grand Wizard of Wind'], [50000, 'SUPREME RULER OF FARTA']];
 function gameOver(how) {
-  g.mode = 'over'; input.active = false; input.unlock(); audio.over(); audio.duck(true); hud.prompt(''); fart = null;
+  g.mode = 'over'; radio.stop(); input.active = false; input.unlock(); audio.over(); audio.duck(true); hud.prompt(''); fart = null;
   const rec = g.score > save.best; if (rec) save.best = g.score; save.bestDay = Math.max(save.bestDay, g.day); persist();
   $('o-title').textContent = how; $('o-why').textContent = how === 'NIBBLED' ? 'The zombies got a taste of you. They said "needs salt".' : 'Your tummy finally went quiet. Too quiet.';
   $('o-rank').textContent = RANKS.filter((r) => g.score >= r[0]).pop()[1]; $('o-score').textContent = g.score.toLocaleString('en-US'); $('o-stats').textContent = `Day ${g.day} · ${g.gassed} zombies gassed · ${g.kicks} kicked · ${rec ? 'NEW BEST!' : 'best ' + save.best.toLocaleString('en-US')}`;
@@ -360,7 +391,7 @@ function update(raw) {
   if (g.mode === 'play') updatePlay(raw); if (g.mode === 'super') updateSuper(sup && sup.t > 6.42 ? raw * Math.max(slow, 0.6) : raw);
   if (g.mode === 'play' || g.mode === 'over') zombies.update(dt);
   else if (g.mode === 'super') { const v = zombies.list; for (const z of v) if (z.state === 'held' || !z.alive) { const real = z.state !== 'held'; if (real) { z.t += dt; zombies[z.state](z, dt); } z.tintK += (z.tintT * 0.5 - z.tintK) * Math.min(1, dt * 5); z.rig.tint(z.tint, z.tintK); zombies.place(z); z.rig.root.position.y += z.lift || 0; } zombies.list = v.filter((z) => { if (z.gone) z.rig.dispose(); return !z.gone; }); }
-  updateCamera(raw); camera.updateMatrixWorld(); updateBlobs();
+  radio.update(raw); updateCamera(raw); camera.updateMatrixWorld(); updateBlobs();
   for (const f of foods) { f.t += dt; f.gr.visible = g.mode !== 'super' || f.pos.distanceTo(player.pos) > 7;   // keep snacks out of the kick shot
     const u = Math.min(1, f.t / 0.5); if (f.from) f.gr.position.lerpVectors(f.from, f.pos, u); else f.gr.position.copy(f.pos); const gy = city.ground(f.pos.x, f.pos.z); f.gr.position.y = gy + (f.from ? Math.sin(u * Math.PI) * 0.9 + 0.8 * (1 - u) : 0); f.m.position.y = 0.5 + Math.sin(f.t * 2.5) * 0.07; f.m.rotation.y = f.t * 1.3; f.halo.position.y = 0.04; f.halo.scale.setScalar(1 + Math.sin(f.t * 4) * 0.12); }
   for (const c of containers) { c.k += ((c.isOpen ? 1 : 0) - c.k) * Math.min(1, dt * 9); c.lid.rotation[c.axis] = c.k * c.open; if (c.q.visible) { const d = c.pos.distanceTo(player.pos); c.q.material.opacity = Math.max(0, Math.min(1, (24 - d) / 8)); c.q.position.y += Math.sin(performance.now() / 300 + c.pos.x) * 0.0015; } }
@@ -386,6 +417,7 @@ function render() {
 
 // ── Menus ────────────────────────────────────────────────────────────────────
 for (const id of GAS_IDS) { const d = document.createElement('div'); d.className = 'food'; d.style.setProperty('--g', GAS[id].color); const b = document.createElement('b'), s = document.createElement('span'); b.textContent = GAS[id].name; s.textContent = GAS[id].blurb; d.append(b, s); $('foods').append(d); }
+{ const t = SAFE.tin, d = document.createElement('div'); d.className = 'food'; d.style.setProperty('--g', t.color); const b = document.createElement('b'), s = document.createElement('span'); b.textContent = t.name; s.textContent = t.blurb; d.append(b, s); $('foods').append(d); }
 for (const [id, k] of [['opt-spin', 'spin'], ['opt-mirror', 'mirror'], ['opt-auto', 'auto']]) { $(id).checked = save[k]; $(id).onchange = (e) => { save[k] = e.target.checked; persist(); e.target.blur(); }; }
 $('menu-best').textContent = save.best.toLocaleString('en-US'); $('start').onclick = start; $('again').onclick = start; $('resume').onclick = resume; $('quit').onclick = () => location.reload();
 addEventListener('keydown', (e) => { if (e.code === 'KeyM') hud.toast(audio.toggleMute() ? 'MUTED' : 'SOUND ON', '', '#fff', 1); });
@@ -398,7 +430,7 @@ resize(); restock(); update(0.016); render(); $('loading').classList.add('hidden
 
 // Console / test handle:  farta.give('farti'), farta.spawn('chonk'), farta.g.hearts = 5
 window.farta = {
-  g, player, zombies, city, foods: () => foods, containers, camera, scene, start, tryFart, eat, openContainer, update, render, input, renderer, save: () => save, PITCH,
+  g, player, zombies, city, foods: () => foods, containers, camera, scene, start, tryFart, eat, openContainer, mystery, radio, dropFood, update, render, input, renderer, save: () => save, PITCH,
   get fart() { return fart; }, get sup() { return sup; },
   give: (id, n = 1) => { g.toots[id] += n; g.sel = id; },
   spawn: (kind, dist = 4) => { const f = fwd(player.yaw), z = zombies.spawn(g.day, player.pos.clone().addScaledVector(f, dist), kind); z.t = 1.3; return z; },
