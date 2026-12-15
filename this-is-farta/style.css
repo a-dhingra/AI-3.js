@@ -43,6 +43,12 @@ kbd { font: 700 12px 'Space Grotesk', sans-serif; background: var(--paper); colo
 #shout.side { right: 52%; top: 22%; } #shout.on { opacity: 1; animation: slam .28s cubic-bezier(.2, 1.6, .4, 1); }
 @keyframes slam { from { transform: scale(2.4) rotate(-7deg); opacity: 0; } to { transform: rotate(-2deg); } }
 @keyframes wob { 50% { transform: rotate(2.5deg) scale(1.05); } } @keyframes spin { to { transform: rotate(1turn); } }
+/* Radio Rubble, between days */
+#radio { left: 22px; top: 96px; width: min(340px, 78vw); padding: 10px 14px 12px; background: #14130fe6; border: 2px solid var(--paper); border-radius: 10px 10px 10px 2px; box-shadow: 0 8px 24px #0008; opacity: 0; transform: translateX(-16px) rotate(-1deg); transition: .3s; }
+#radio.on { opacity: 1; transform: rotate(-1deg); }
+#radio header { font: 18px/1 var(--comic); letter-spacing: .06em; color: var(--gold); display: flex; align-items: center; gap: 8px; } #radio header small { font: 700 11px 'Space Grotesk'; color: var(--paper); opacity: .7; letter-spacing: 0; }
+#radio header i { width: 9px; height: 9px; border-radius: 50%; background: var(--gold); animation: blink 1s steps(2) infinite; } @keyframes blink { 50% { opacity: .2; } }
+#radio p { margin-top: 6px; min-height: 3.6em; font-weight: 700; font-size: 15px; line-height: 1.35; } #radio.on p::after { content: '▌'; opacity: .6; }
 /* letterbox during the kick */
 body::before, body::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 3; transition: height .3s; } body::before { top: 0; } body::after { bottom: 0; }
 body.cinema::before, body.cinema::after { height: 11vh; } .cinema #hud > div:not(#bubbles) { opacity: 0; } .cinema #shout { top: auto; bottom: 14vh; }
@@ -56,7 +62,7 @@ h2 { font: 400 72px/1 var(--comic); color: var(--paper); text-shadow: 0 4px 0 #0
 button { font-family: var(--comic); cursor: pointer; border: 0; } button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .go { font-size: 34px; letter-spacing: .04em; padding: 10px 34px 8px; border-radius: 8px; background: var(--gold); color: var(--ink); box-shadow: 0 6px 0 #8a6400; } .go:hover { transform: translateY(2px); box-shadow: 0 4px 0 #8a6400; } .go:active { transform: translateY(6px); box-shadow: none; }
 .ghost { display: block; margin: 20px auto 0; background: none; color: var(--paper); font-size: 20px; }
-#foods { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 26px 0 18px; } .food { border-top: 5px solid var(--g); background: #0007; padding: 9px 10px; border-radius: 0 0 6px 6px; } .food b { display: block; font: 400 19px/1.1 var(--comic); color: var(--g); margin-bottom: 4px; } .food span { display: block; font-size: 13px; line-height: 1.35; }
+#foods { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 26px 0 18px; } .food { border-top: 5px solid var(--g); background: #0007; padding: 9px 10px; border-radius: 0 0 6px 6px; } .food b { display: block; font: 400 19px/1.1 var(--comic); color: var(--g); margin-bottom: 4px; } .food span { display: block; font-size: 13px; line-height: 1.35; }
 .keys, .opts { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 14px; margin-bottom: 14px; } .opts small { opacity: .75; } .opts label { cursor: pointer; } input[type=checkbox] { accent-color: var(--gold); width: 16px; height: 16px; vertical-align: -3px; }
 .fine { font-size: 14px; } .small .fine { margin: 8px 0 22px; } .ranklabel { font-size: 14px; } #o-rank { font: 34px/1.1 var(--comic); color: var(--gold); } #o-score { font: 64px/1.1 var(--comic); }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #14130f; font: 30px var(--comic); z-index: 9; }

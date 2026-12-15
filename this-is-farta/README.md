@@ -48,6 +48,7 @@ The world is drawn in one ink per day. Only food and gas have colour, so **if it
 | Power Prunes | purple | Gets the runs. Anyone it bumps into catches them too |
 | **The Fartichoke** | gold | Fart, turn, *"THIS! IS! FARTA!"*, kick. Nearby zombies go bowling |
 | Plain Cracker | none | Nothing. Very filling, though |
+| Mystery Tin | pink "?" | Eaten on the spot, then a surprise: a burp (nothing), a squeak that confuses nearby zombies, a trumpet blast worth two free toots, or a rare **silent but deadly** that gasses every zombie within 10 m |
 
 The fartichoke is real: it's a common nickname for the Jerusalem artichoke, a root packed with inulin, which people
 can't digest and gut bacteria turn into a lot of gas. One appears each day under a golden beam. Use it near the plaza
@@ -56,6 +57,7 @@ facing the well for a bonus.
 ## Rules
 
 - Gas every zombie to finish the day. Food and containers then restock, and you get a heart back.
+- Between days, **Radio Rubble** crackles on with a short survivor broadcast, read aloud. Add your own lines in `src/radio.js`.
 - Your tummy holds 9 toots. Overeat and you have an **oopsie**: you lose a toot and it may attract more zombies.
 - Out of gas? You can still squeak, which only pushes a zombie back.
 - An empty food bar costs a heart every 8 seconds.
@@ -78,6 +80,7 @@ this-is-farta/
     ├── city.js     procedural city, collision, flow-field navigation, containers
     ├── fx.js       gas puffs, confetti, shockwaves, ash
     ├── audio.js    synthesised sound and music
+    ├── radio.js    the between-days radio messages
     ├── hud.js      meters, shouts, speech bubbles
     └── input.js    keyboard / mouse / gamepad / touch
 ```
