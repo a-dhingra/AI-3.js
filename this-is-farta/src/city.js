@@ -217,6 +217,20 @@ export function buildCity(scene) {
   }
   const isBlocked = (x, z) => blocked[ix(z) * GN + ix(x)] === 1;
 
+  function bfs(x, z, D) {
+    D.fill(-1); let h = 0, t = 0; const s = ix(z) * GN + ix(x); D[s] = 0; queue[t++] = s;
+    while (h < t) { const c = queue[h++], i = c % GN, d = D[c] + 1; for (const n of [i > 0 ? c - 1 : -1, i < GN - 1 ? c + 1 : -1, c - GN, c + GN]) if (n >= 0 && n < D.length && D[n] < 0 && !blocked[n]) { D[n] = d; queue[t++] = n; } }
+  }
+  function down(D, x, z, out) {                                     // step to the neighbouring cell that is closest to the goal
+    const i = ix(x), j = ix(z); let best = D[j * GN + i], bi = i, bj = j; if (best < 0) best = 1e9;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const ii = i + a, jj = j + b; if ((!a && !b) || ii < 0 || jj < 0 || ii >= GN || jj >= GN) continue;
+      if (a && b && (blocked[j * GN + ii] || blocked[jj * GN + i])) continue;
+      const d = D[jj * GN + ii]; if (d >= 0 && d < best) { best = d; bi = ii; bj = jj; }
+    }
+    out.set((bi + 0.5) * CELL - OFF - x, 0, (bj + 0.5) * CELL - OFF - z); return out.lengthSq() > 0.001 ? out.normalize() : out;
+  }
+
   const city = {
     curb, circles, rebuildGrid, isBlocked,
     ground: (x, z) => { const a = Math.abs(x - Math.round(x / PITCH) * PITCH), b = Math.abs(z - Math.round(z / PITCH) * PITCH); return a < HALF && b < HALF && Math.abs(x) < 85 && Math.abs(z) < 85 ? 0.15 : 0; },
@@ -231,19 +245,10 @@ export function buildCity(scene) {
       }
       p.x = Math.max(-EDGE, Math.min(EDGE, p.x)); p.z = Math.max(-EDGE, Math.min(EDGE, p.z));
     },
-    flow(x, z) {
-      dist.fill(-1); let h = 0, t = 0; const s = ix(z) * GN + ix(x); dist[s] = 0; queue[t++] = s;
-      while (h < t) { const c = queue[h++], i = c % GN, d = dist[c] + 1; for (const n of [i > 0 ? c - 1 : -1, i < GN - 1 ? c + 1 : -1, c - GN, c + GN]) if (n >= 0 && n < dist.length && dist[n] < 0 && !blocked[n]) { dist[n] = d; queue[t++] = n; } }
-    },
-    steer(x, z, out) {
-      const i = ix(x), j = ix(z); let best = dist[j * GN + i], bi = i, bj = j; if (best < 0) best = 1e9;
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-        const ii = i + a, jj = j + b; if ((!a && !b) || ii < 0 || jj < 0 || ii >= GN || jj >= GN) continue;
-        if (a && b && (blocked[j * GN + ii] || blocked[jj * GN + i])) continue;
-        const d = dist[jj * GN + ii]; if (d >= 0 && d < best) { best = d; bi = ii; bj = jj; }
-      }
-      out.set((bi + 0.5) * CELL - OFF - x, 0, (bj + 0.5) * CELL - OFF - z); return out.lengthSq() > 0.001 ? out.normalize() : out;
-    },
+    flow(x, z) { bfs(x, z, dist); },
+    steer(x, z, out) { return down(dist, x, z, out); },
+    // A private field that leads to (x, z) instead of to the player: used by the dog.
+    fieldTo(x, z) { const D = new Int32Array(GN * GN); bfs(x, z, D); return { steer: (px, pz, out) => down(D, px, pz, out) }; },
     reachable: (x, z) => dist[ix(z) * GN + ix(x)] >= 0,
     clear(ax, az, bx, bz) { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.7); for (let i = 1; i < n; i++) if (isBlocked(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n)) return false; return true; },
     // a random open spot between min and max metres from (x, z)

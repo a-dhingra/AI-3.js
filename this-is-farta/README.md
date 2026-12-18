@@ -33,6 +33,14 @@ nothing to install.
 
 Gamepads work (right trigger toots, `A` eats, `Y` swaps), and touch devices get a stick and buttons.
 
+### On a phone or tablet
+
+Open the same page on a phone and the game switches to touch controls by itself: a thumb stick on the left (push it to the edge to run), swipe anywhere else to look, and **FART**, **EAT** and **SWAP** buttons on the right. Tap a gas slot to pick it, and the **❚❚** button pauses (sound on/off lives in the pause menu). Hold the phone sideways.
+
+- **Android (Chrome):** the game goes fullscreen and locks to landscape when you press LET IT RIP. The phone buzzes when you toot or get bitten.
+- **iPhone / iPad (Safari):** tap Share, then **Add to Home Screen**. Opened from the home screen icon it runs fullscreen, without the browser bars.
+- Graphics are lighter on phones, and the resolution steps down by itself if the frame rate drops.
+
 Menu options: **Spin camera** (turn it off if the 180° whip makes you dizzy), **Rear-view mirror**, and **Auto-toot**,
 which fires by itself when a zombie is close.
 
@@ -57,6 +65,10 @@ facing the well for a bonus.
 ## Rules
 
 - Gas every zombie to finish the day. Food and containers then restock, and you get a heart back.
+- **Hats:** some zombies wear one. Gas them and it pops off; walk over it to keep it. Collect all 12 on the hat rack
+  (menu or pause) and pick one for your hero to wear in the kick. Your collection is saved in the browser.
+- **Biscuit**, a stray dog, follows you around. Every so often Biscuit sniffs out a bin that has food in it and sits
+  beside it barking. Fart nearby and Biscuit lies down with paws over nose.
 - Between days, **Radio Rubble** crackles on with a short survivor broadcast, read aloud. Add your own lines in `src/radio.js`.
 - Your tummy holds 9 toots. Overeat and you have an **oopsie**: you lose a toot and it may attract more zombies.
 - Out of gas? You can still squeak, which only pushes a zombie back.
@@ -81,6 +93,8 @@ this-is-farta/
     ├── fx.js       gas puffs, confetti, shockwaves, ash
     ├── audio.js    synthesised sound and music
     ├── radio.js    the between-days radio messages
+    ├── hats.js     the collectable hats. Add one by adding an entry
+    ├── dog.js      Biscuit: model, following, sniffing, reactions
     ├── hud.js      meters, shouts, speech bubbles
     └── input.js    keyboard / mouse / gamepad / touch
 ```

@@ -161,7 +161,7 @@ export function makeHuman(kind = 'shambler', variant = Math.floor(Math.random() 
   hide(J.x, true); hide(J.tongue, true);
   const ANG = { torso: 'x', torsoZ: ['torso', 'z'], torsoY: ['torso', 'y'], head: 'x', headZ: ['head', 'z'], headY: ['head', 'y'], armL: 'x', armR: 'x', armLz: ['armL', 'z'], armRz: ['armR', 'z'], elbL: 'x', elbR: 'x', elbLz: ['elbL', 'z'], elbRz: ['elbR', 'z'], handL: 'x', handR: 'x', handLy: ['handL', 'y'], handRy: ['handR', 'y'], legL: 'x', legR: 'x', legLz: ['legL', 'z'], legRz: ['legR', 'z'], kneeL: 'x', kneeR: 'x', cape: 'x' };
   return {
-    root, J, scale,
+    root, J, scale, kind, variant,
     pose(p, dt, rate = 12) {
       const k = 1 - Math.exp(-rate * dt);
       for (const n in ANG) { const a = ANG[n], o = typeof a === 'string' ? J[n] : J[a[0]], ax = typeof a === 'string' ? a : a[1]; if (o) o.rotation[ax] += ((p[n] || 0) - o.rotation[ax]) * k; }

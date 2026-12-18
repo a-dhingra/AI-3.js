@@ -1,6 +1,6 @@
 * { box-sizing: border-box; margin: 0; }
 :root { --ink: #14130f; --paper: #ece4d3; --gold: #ffc61a; --comic: 'Bangers', Impact, sans-serif; }
-html, body { height: 100%; overflow: hidden; background: #8a857a; color: var(--paper); font: 500 15px/1.45 'Space Grotesk', system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+html, body { height: 100%; overflow: hidden; background: #8a857a; color: var(--paper); font: 500 15px/1.45 'Space Grotesk', system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .hidden { display: none !important; }
 kbd { font: 700 12px 'Space Grotesk', sans-serif; background: var(--paper); color: var(--ink); padding: 2px 6px; border-radius: 4px; margin-right: 2px; }
@@ -43,6 +43,11 @@ kbd { font: 700 12px 'Space Grotesk', sans-serif; background: var(--paper); colo
 #shout.side { right: 52%; top: 22%; } #shout.on { opacity: 1; animation: slam .28s cubic-bezier(.2, 1.6, .4, 1); }
 @keyframes slam { from { transform: scale(2.4) rotate(-7deg); opacity: 0; } to { transform: rotate(-2deg); } }
 @keyframes wob { 50% { transform: rotate(2.5deg) scale(1.05); } } @keyframes spin { to { transform: rotate(1turn); } }
+/* Hat rack (menu and pause) */
+.hatrack { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; } .small .hatrack { justify-content: center; margin: 4px 0 20px; }
+.rackhead { width: 100%; font: 22px/1 var(--comic); letter-spacing: .05em; color: var(--paper); } .rackhead span { font: 700 12px 'Space Grotesk'; opacity: .7; letter-spacing: 0; margin-left: 10px; }
+.chip { font: 700 13px 'Space Grotesk'; padding: 4px 10px; border-radius: 99px; background: #0007; color: var(--paper); border: 2px solid #ece4d355; } .chip:hover:not(.locked) { border-color: var(--paper); }
+.chip.on { background: var(--paper); color: var(--ink); border-color: var(--paper); } .chip.locked { opacity: .35; cursor: default; }
 /* Radio Rubble, between days */
 #radio { left: 22px; top: 96px; width: min(340px, 78vw); padding: 10px 14px 12px; background: #14130fe6; border: 2px solid var(--paper); border-radius: 10px 10px 10px 2px; box-shadow: 0 8px 24px #0008; opacity: 0; transform: translateX(-16px) rotate(-1deg); transition: .3s; }
 #radio.on { opacity: 1; transform: rotate(-1deg); }
@@ -64,7 +69,7 @@ button { font-family: var(--comic); cursor: pointer; border: 0; } button:focus-v
 .ghost { display: block; margin: 20px auto 0; background: none; color: var(--paper); font-size: 20px; }
 #foods { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 26px 0 18px; } .food { border-top: 5px solid var(--g); background: #0007; padding: 9px 10px; border-radius: 0 0 6px 6px; } .food b { display: block; font: 400 19px/1.1 var(--comic); color: var(--g); margin-bottom: 4px; } .food span { display: block; font-size: 13px; line-height: 1.35; }
 .keys, .opts { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 14px; margin-bottom: 14px; } .opts small { opacity: .75; } .opts label { cursor: pointer; } input[type=checkbox] { accent-color: var(--gold); width: 16px; height: 16px; vertical-align: -3px; }
-.fine { font-size: 14px; } .small .fine { margin: 8px 0 22px; } .ranklabel { font-size: 14px; } #o-rank { font: 34px/1.1 var(--comic); color: var(--gold); } #o-score { font: 64px/1.1 var(--comic); }
+.fine { font-size: 14px; } .best { margin: 14px 0 0; } .small .fine { margin: 8px 0 22px; } .ranklabel { font-size: 14px; } #o-rank { font: 34px/1.1 var(--comic); color: var(--gold); } #o-score { font: 64px/1.1 var(--comic); }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #14130f; font: 30px var(--comic); z-index: 9; }
 #err { position: fixed; left: 0; right: 0; bottom: 0; max-height: 40vh; overflow: auto; padding: 12px; background: #400; color: #fff; z-index: 10; white-space: pre-wrap; }
 
@@ -72,7 +77,56 @@ button { font-family: var(--comic); cursor: pointer; border: 0; } button:focus-v
 #touch { display: none; } .is-touch #touch { display: block; inset: 0; } #touch button, #joy { pointer-events: auto; touch-action: none; }
 #joy { position: absolute; left: 22px; bottom: 26px; width: 124px; height: 124px; border-radius: 50%; border: 3px solid #fff8; background: #0004; } #knob { position: absolute; inset: 33px; border-radius: 50%; background: #fffa; }
 .tb { position: absolute; right: 18px; bottom: 26px; display: flex; align-items: flex-end; gap: 10px; } .tb button { width: 66px; height: 66px; border-radius: 50%; background: #ece4d3dd; color: var(--ink); font-size: 18px; } .tb .big { width: 100px; height: 100px; font-size: 28px; background: var(--gold); }
-.is-touch #belly { bottom: auto; top: 92px; left: 22px; justify-content: flex-start; align-items: center; } .is-touch #tummy { width: 60px; height: 60px; } .is-touch .slot { width: 50px; height: 46px; } .is-touch .slot span, .is-touch .slot kbd { display: none; } .is-touch #arrow { top: 70px; }
+.is-touch .slot span, .is-touch .slot kbd { display: none; }
 @media (max-width: 720px) { #foods { grid-template-columns: 1fr 1fr; } .slot { width: 62px; } .slot span { display: none; } .slot { height: 46px; } #tummy { width: 66px; height: 66px; } #tummytxt { font-size: 16px; } #score { font-size: 28px; top: 50px; } #hearts { font-size: 24px; } #hungerbox { width: 130px; } #day { font-size: 26px; } }
 @media (max-height: 620px) { h1 { font-size: 110px; } .tag { margin: 14px 0 12px; } #foods { margin: 18px 0 12px; } }
 @media (prefers-reduced-motion: reduce) { #shout.on, #tummy.full, #hungerbox.low, #reticle.hot { animation: none; } }
+
+/* Phones and tablets: safe areas (notches), compact menus, pause button, rotate hint */
+:root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); }
+.touchkeys { display: none; } .is-touch .keys { display: none; } .is-touch .touchkeys { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; margin-bottom: 14px; } .touchkeys b { color: var(--gold); font: 400 16px var(--comic); letter-spacing: .04em; }
+.is-touch .overlay { padding: max(16px, var(--st)) max(20px, var(--sr)) max(16px, var(--sb)) max(20px, var(--sl)); }
+.is-touch #vitals, .is-touch #radio { left: calc(18px + var(--sl)); } .is-touch #joy { left: calc(22px + var(--sl)); bottom: calc(22px + var(--sb)); }
+.is-touch .tb { right: calc(18px + var(--sr)); bottom: calc(22px + var(--sb)); } .is-touch #score { right: calc(84px + var(--sr)); }
+.is-touch .slot { pointer-events: auto; } .is-touch .tb button, .is-touch #pausebtn { -webkit-user-select: none; }
+#pausebtn { position: absolute; right: calc(18px + var(--sr)); top: 14px; width: 50px; height: 50px; border-radius: 50%; background: #14130fbb; color: var(--paper); border: 3px solid var(--paper); display: flex; align-items: center; justify-content: center; gap: 6px; } #pausebtn i { width: 6px; height: 18px; border-radius: 2px; background: var(--paper); }
+.tb button:active, #pausebtn:active { transform: scale(.92); filter: brightness(.85); }
+.is-touch #mirror { width: min(380px, 42vw); top: 64px; border-width: 6px; border-radius: 18px; }
+.chip { min-height: 30px; } .is-touch .chip { padding: 6px 12px; } .is-touch .opts { gap: 10px 20px; } .is-touch input[type=checkbox] { width: 20px; height: 20px; }
+#rotate { display: none; }
+@media (orientation: portrait) and (max-width: 600px) {
+  .is-touch #rotate { position: fixed; inset: 0; z-index: 11; display: grid; place-content: center; text-align: center; gap: 6px; background: #14130f; font: 400 34px/1.1 var(--comic); color: var(--gold); padding: 30px; }
+  #rotate b { font: 400 96px/1 system-ui; color: var(--paper); animation: tilt 2.4s ease-in-out infinite; } #rotate span { font: 700 15px 'Space Grotesk'; color: var(--paper); }
+}
+@keyframes tilt { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+/* short landscape screens (phones on their side): menu in two columns, everything smaller */
+@media (max-height: 520px) and (orientation: landscape) {
+  #menu .panel { width: min(980px, 100%); display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 0 26px; align-items: start; }
+  #menu h1 { font-size: min(15vw, 108px); } #menu .tag { font-size: 14px; margin: 12px 0 14px; } #menu .go { font-size: 28px; padding: 8px 26px 6px; } .best { font-size: 13px; }
+  #foods { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 10px; } .food { padding: 5px 8px; border-top-width: 4px; } .food b { font-size: 15px; margin: 0; } .food span { font-size: 11px; line-height: 1.25; }
+  .touchkeys { font-size: 12px; gap: 2px 14px; margin-bottom: 8px; } .touchkeys b { font-size: 14px; } .chip { min-height: 0; padding: 3px 9px; font-size: 12px; } .is-touch .chip { padding: 4px 10px; }
+  .hatrack { gap: 5px; margin-bottom: 10px; } .rackhead { font-size: 18px; } .opts { font-size: 13px; margin-bottom: 0; } .opts small { display: none; }
+  h2 { font-size: 46px; } .small .tag { font-size: 14px; margin: 6px auto 10px; } .small .hatrack { margin: 2px 0 12px; } .ghost { margin-top: 12px; font-size: 18px; }
+  #o-score { font-size: 46px; } #o-rank { font-size: 26px; } .small .fine { margin: 4px 0 12px; }
+  #prompt { font-size: 19px; }
+  #joy { width: 112px; height: 112px; } #knob { inset: 30px; } .tb button { width: 58px; height: 58px; font-size: 16px; } .tb .big { width: 88px; height: 88px; font-size: 25px; }
+  #radio p { font-size: 13px; min-height: 0; }
+}
+
+/* Touch HUD, kept small: a slim health strip up top, gas slots down by your thumbs, see-through buttons */
+.is-touch #vitals { top: calc(10px + var(--st)); display: flex; flex-direction: column; gap: 4px; }
+.is-touch #hearts { font-size: 17px; letter-spacing: 1px; opacity: .92; }
+.is-touch #hungerbox { width: 92px; height: 7px; margin: 0; border-width: 1.5px; border-radius: 4px; } .is-touch #hungerbox span { display: none; }
+.is-touch #dayinfo { top: 8px; } .is-touch #day { font-size: 22px; } .is-touch #left { font-size: 11px; }
+.is-touch #score { top: 14px; right: calc(78px + var(--sr)); font-size: 24px; }
+.is-touch #pausebtn { width: 42px; height: 42px; top: 10px; border-width: 2px; gap: 5px; } .is-touch #pausebtn i { width: 5px; height: 14px; }
+.is-touch #arrow { top: 50px; font-size: 15px; }
+.is-touch #belly { top: auto; bottom: calc(18px + var(--sb)); left: calc(150px + var(--sl)); right: calc(256px + var(--sr)); justify-content: center; align-items: flex-end; gap: 6px; }
+.is-touch #tummy { width: 44px; height: 44px; border-width: 2.5px; } .is-touch #tummytxt { font-size: 13px; }
+.is-touch #slots { gap: 5px; } .is-touch .slot { width: 38px; height: 36px; border-width: 2px; border-radius: 7px; } .is-touch .slot b { font-size: 21px; line-height: 32px; }
+.is-touch .slot.none:not(.sel) { display: none; } .is-touch .slot.sel { transform: translateY(-4px); }
+.is-touch .tb button { background: #ece4d38c; } .is-touch .tb .big { background: #ffc61ad0; } .is-touch #joy { background: #0002; border-color: #fff6; } .is-touch #knob { background: #fff9; }
+.is-touch #toast { bottom: calc(84px + var(--sb)); } .is-touch #toast b { font-size: 22px; } .is-touch #toast span { font-size: 12px; }
+.is-touch #prompt { top: 62%; font-size: 17px; padding: 3px 10px; }
+.is-touch #radio { top: 70px; width: min(290px, 44vw); padding: 7px 11px 9px; } .is-touch #radio header { font-size: 15px; }
+.is-touch #shout { font-size: calc(min(7vw, 56px) * var(--s, 1)); }

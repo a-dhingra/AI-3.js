@@ -36,7 +36,7 @@ export class Zombies {
     kind ||= day >= 3 && r < 0.14 ? 'chonk' : day >= 2 && r < 0.36 ? 'jogger' : day >= 2 && r < 0.54 ? 'peg' : 'shambler';
     const rig = makeHuman(kind), t = TYPE[kind];
     const z = { rig, kind, hp: t.hp, pts: t.pts, speed: t.speed * (0.9 + Math.random() * 0.2) * (1 + Math.min(0.5, (day - 1) * 0.05)), pos: p.clone(), yaw: Math.random() * 6, state: 'rise', t: 0, alive: true, phase: Math.random() * 6, talkT: 2 + Math.random() * 9, vel: new THREE.Vector3(), tintK: 0, tintT: 0, tint: new THREE.Color(), seed: Math.random() * 10 };
-    this.scene.add(rig.root); this.list.push(z); this.place(z);
+    this.scene.add(rig.root); this.list.push(z); this.place(z); this.game.dress?.(z);
     this.game.puffs.burst(p, 8, 1.5, { color: '#8a8a8a', size: 0.4, life: 1.1, alpha: 0.5, flat: true });
     return z;
   }
