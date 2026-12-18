@@ -63,20 +63,29 @@ export function createInput(canvas) {
   const endJoy = (e) => { if (e.pointerId !== joyId) return; joyId = null; joy.x = joy.y = 0; knob.style.transform = ''; };
   pad.addEventListener('pointerup', endJoy); pad.addEventListener('pointercancel', endJoy);
 
+  let tap = null; // a short touch without dragging = tap (lock onto an enemy)
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch') return;
     lookId = e.pointerId; lastLX = e.clientX; lastLY = e.clientY;
+    tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
   });
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerId !== lookId) return;
     lookX += (e.clientX - lastLX) * 1.6; lookY += (e.clientY - lastLY) * 1.6;
     lastLX = e.clientX; lastLY = e.clientY;
   });
-  const endLook = (e) => { if (e.pointerId === lookId) lookId = null; };
+  const endLook = (e) => {
+    if (e.pointerId === lookId) lookId = null;
+    if (tap && tap.id === e.pointerId) {
+      if (e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && performance.now() - tap.t < 350) input.onTap?.(e.clientX, e.clientY);
+      tap = null;
+    }
+  };
   canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
 
   const btn = (id, code, toggle = false) => {
     const el = document.getElementById(id);
+    if (!el) return;
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (toggle) { if (held.has(code)) { held.delete(code); el.classList.remove('on'); } else { held.add(code); el.classList.add('on'); } }
@@ -90,6 +99,8 @@ export function createInput(canvas) {
   };
   btn('t-jump', 'Space'); btn('t-sniff', 'KeyQ'); btn('t-sprint', 'ShiftLeft', true);
   btn('t-bite', 'KeyE'); btn('t-power', 'KeyF');
+  // touch: tap the compass to sniff
+  document.getElementById('compass')?.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { e.preventDefault(); press('KeyQ'); } });
 
   // ── Gamepad ──────────────────────────────────────────────────────────────
   const gpPrev = [];
@@ -98,8 +109,8 @@ export function createInput(canvas) {
     const gp = navigator.getGamepads?.()[0];
     gpHeld.clear();
     if (!gp) return null;
-    // A jump · B bite · X sniff · Y photo · RB / LB power · Start pause
-    const map = { 0: 'Space', 1: 'KeyE', 2: 'KeyQ', 3: 'KeyP', 4: 'KeyF', 5: 'KeyF', 9: 'Escape' };
+    // A jump · B bite · X sniff · Y photo · RB / LB power · LT lock on · Start pause
+    const map = { 0: 'Space', 1: 'KeyE', 2: 'KeyQ', 3: 'KeyP', 4: 'KeyF', 5: 'KeyF', 6: 'KeyR', 9: 'Escape' };
     for (const [i, code] of Object.entries(map)) {
       const down = gp.buttons[i]?.pressed;
       if (down && !gpPrev[i]) press(code);
@@ -117,6 +128,7 @@ export function createInput(canvas) {
     get locked() { return locked; },
     unlock() { if (locked) document.exitPointerLock?.(); },
     onUnlock: null,
+    onTap: null,
     pad: null,
     axis() {
       let x = 0, y = 0;

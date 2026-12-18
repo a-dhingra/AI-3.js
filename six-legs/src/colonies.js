@@ -38,6 +38,9 @@ export const levelFor = (food) => { let L = LEVELS[0]; for (const l of LEVELS) i
 export const population = (food) => 12 + Math.floor(food * 9.5);
 
 const KO_TIME = 11, AGGRO = 26, SURRENDER = 8;
+// Guard bite: rear up for WINDUP seconds (your window to jump, dash or bite
+// first), then lunge. Only lands if you're still within LUNGE_R.
+const WINDUP = 0.42, START_R = 2.7, LUNGE_R = 2.3;
 
 function moundMat(color) {
   return new THREE.MeshStandardMaterial({ color, roughness: 1 });
@@ -62,7 +65,7 @@ export class RivalColony {
     const n = cfg.n ?? 7;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const ant = new Ant(G.scene, G.world, cfg.type, { eyes: '#ff2030', speed: 6.6, hz: 60, scale: 1.15 });
+      const ant = new Ant(G.scene, G.world, cfg.type, { eyes: '#ff2030', speed: 6.6, hz: 60, scale: 1.15, noShadow: G.lowQ });
       const home = this.p.clone().add(V(Math.cos(a) * 21, 0, Math.sin(a) * 21));
       ant.place(home.clone().add(V(0, 1, 0)), V(0, 1, 0), V(Math.cos(a + 1.6), 0, Math.sin(a + 1.6)));
       this.guards.push({ ant, state: 'idle', t: Math.random() * 3, wander: home.clone(), home, i });
@@ -86,23 +89,30 @@ export class RivalColony {
     this.G.scene.add(this.label);
     for (const g of this.guards) {
       g.ant.setEyes(hostile ? '#ff2030' : null);
-      if (!hostile && (g.state === 'chase' || g.state === 'retreat')) g.state = 'home';
+      if (!hostile && (g.state === 'chase' || g.state === 'retreat' || g.state === 'windup')) { g.state = 'home'; g.ant.rear = 0; }
     }
   }
 
   // Guards that powers / bites can knock out.
   targets() {
     if (!this.hostile) return [];
-    return this.guards.filter((g) => g.state !== 'ko').map((g) => ({ pos: g.ant.pos, kind: 'ant', hit: () => this.knockOut(g) }));
+    return this.guards.filter((g) => g.state !== 'ko').map((g) => ({ pos: g.ant.pos, kind: 'ant', ref: g, threat: g.state === 'windup', hit: () => this.knockOut(g) }));
   }
   // Guards currently attacking (escorts go after these).
-  attackers() { return this.hostile ? this.guards.filter((g) => g.state === 'chase' || g.state === 'retreat') : []; }
+  attackers() { return this.hostile ? this.guards.filter((g) => g.state === 'chase' || g.state === 'retreat' || g.state === 'windup') : []; }
+
+  // Allies (raided or kin) take food off your hands at their mound.
+  isOn(pos) {
+    const dx = pos.x - this.p.x, dz = pos.z - this.p.z;
+    return Math.hypot(dx, dz) < 17 && pos.y - this.p.y < 14 && pos.y - this.p.y > -3;
+  }
 
   knockOut(g) {
     if (g.state === 'ko' || !this.hostile) return false;
     const G = this.G;
-    g.state = 'ko'; g.ant.koT = KO_TIME;
+    g.state = 'ko'; g.ant.koT = KO_TIME; g.ant.rear = 0;
     G.sfx.ko();
+    G.hitStop(0.07); G.hud.shake(0.22);
     G.fx.burst(g.ant.pos.clone().addScaledVector(g.ant.n, 0.8), 14, { color: '#fff36b', speed: 2.5, life: 0.8, size: 0.35, gravity: -2, up: g.ant.n });
     G.save.raidKO[this.biome] = this.kos + 1; G.markDirty();
     if (this.kos >= SURRENDER) this.surrender();
@@ -129,6 +139,7 @@ export class RivalColony {
     const plFromHome = pl.distanceTo(this.p);
     for (const g of this.guards) {
       const a = g.ant, d = a.pos.distanceTo(pl);
+      const vis = a.updateLod(G.camera.position);
       if (g.state === 'idle' && d > 230) continue; // far away: freeze
       const move = _m.set(0, 0, 0);
       let boost = 1;
@@ -147,11 +158,25 @@ export class RivalColony {
         case 'chase': {
           if (!canAttack || d > 55 || plFromHome > 100) { g.state = 'home'; break; }
           move.subVectors(pl, a.pos);
-          if (d < 1.9) {
-            a.biteT = 0.25;
+          if (d < START_R) { g.state = 'windup'; g.t = WINDUP; G.sfx.windup(); }
+          break;
+        }
+        case 'windup': {
+          // stop, face you, rear up with glowing jaws… then lunge
+          if (!canAttack) { g.state = 'home'; a.rear = 0; break; }
+          g.t -= dt;
+          a.rear = Math.min(1, a.rear + dt / WINDUP * 1.3);
+          _f.subVectors(pl, a.pos).addScaledVector(a.n, -_f.dot(a.n));
+          if (_f.lengthSq() > 1e-4) a.f.copy(_f.normalize());
+          a.parts.eyeMat.emissiveIntensity = 2.2 + a.rear * 5;
+          if (Math.random() < dt * 25) G.fx.burst(a.pos.clone().addScaledVector(a.n, 0.5).addScaledVector(a.f, 0.5), 1, { color: '#ff3040', speed: 1, life: 0.3, size: 0.25, gravity: 0 });
+          if (g.t <= 0) {
+            a.rear = 0; a.biteT = 0.25; a.parts.eyeMat.emissiveIntensity = 2.2;
+            if (a.grounded) a.vel.copy(a.f).multiplyScalar(9); // the lunge
             G.sfx.bite();
-            G.hurt(1, a.pos, 'BITTEN');
-            g.state = 'retreat'; g.t = 1.8;
+            const hit = d < LUNGE_R && G.hurt(1, a.pos, 'BITTEN');
+            if (!hit && d >= LUNGE_R) G.fact('dodge', '💨 Dodged! Guards rear up before they bite: jump, dash or bite first.');
+            g.state = 'retreat'; g.t = hit ? 1.8 : 0.9;
           }
           break;
         }
@@ -174,7 +199,7 @@ export class RivalColony {
         }
       }
       if (move.lengthSq() > 1e-4) move.normalize();
-      a.update(dt, { move, sprint: false, jump: false, boost }, G.bounds);
+      if (vis || g.state !== 'idle') a.update(dt, { move, sprint: false, jump: false, boost }, G.bounds);
     }
   }
 
@@ -208,6 +233,7 @@ export class HomeColony {
     this.escorts = [];
     this.level = 0;
     this.R = 10; this.H = 6;
+    this.courier = null; this.courierCD = 8; this.fullT = 0;
   }
 
   setLevel(L) {
@@ -223,7 +249,7 @@ export class HomeColony {
     this.label = textSprite(`🏠 YOUR COLONY · LV${L.lv}`, 3.6, { color: '#120d1f', bg: '#c6ff3d', font: 'bold 56px Bungee, Arial Black, sans-serif' });
     this.label.position.set(this.p.x, this.p.y + this.H + 9, this.p.z); G.scene.add(this.label);
     // workers: more as the colony grows
-    const want = Math.min(18, 3 + L.lv * 2);
+    const want = Math.min(G.lowQ ? 8 : 18, 3 + L.lv * 2);
     while (this.workers.length < want) {
       const a = new Ant(G.scene, G.world, G.ant.skin, { lite: true, hz: 30 });
       this.workers.push({ ant: a, ang: Math.random() * Math.PI * 2, sp: (0.25 + Math.random() * 0.25) * (Math.random() < 0.5 ? -1 : 1), lane: Math.random() * 6, carry: Math.random() < 0.5 });
@@ -237,7 +263,7 @@ export class HomeColony {
     while (this.escorts.length > n) this.escorts.pop().ant.detach();
     while (this.escorts.length < n) {
       const i = this.escorts.length;
-      const a = new Ant(G.scene, G.world, G.ant.skin, { soldier: true, scale: 1.3, speed: 7.2, hz: 60 });
+      const a = new Ant(G.scene, G.world, G.ant.skin, { soldier: true, scale: 1.3, speed: 7.2, hz: 60, noShadow: G.lowQ });
       a.parts.root.traverse((o) => { if (o.isMesh) { o.material.userData.keepT = true; o.material.transparent = true; } }); // fades near the camera without shader swaps
       const p = G.ant.pos.clone().add(V((i % 2 ? 1 : -1) * 2, 1, -2 - i));
       a.place(p, V(0, 1, 0), G.ant.f.clone());
@@ -278,11 +304,56 @@ export class HomeColony {
       const s = Math.sign(w.sp);
       a.f.set(-Math.sin(w.ang) * s, 0, Math.cos(w.ang) * s);
       a.grounded = true; a.speed01 = 0.8; a.walk += Math.abs(w.sp) * dt * 40;
-      const vis = a.pos.distanceToSquared(camP) < 200 * 200;
-      a.parts.root.visible = vis;
-      if (vis) a.syncMesh(dt);
+      if (a.updateLod(camP, 40, 150)) a.syncMesh(dt);
     }
     this.updateEscorts(dt, targets);
+    this.updateCourier(dt);
+  }
+
+  // ── Courier: when your back is FULL and you're far from home, a worker tunnels
+  // up next to you to take the food. Walk into it to hand everything over.
+  updateCourier(dt) {
+    const G = this.G, P = G.ant, pl = G.player;
+    this.courierCD -= dt;
+    const full = pl.carry.length >= G.carryCap() && pl.mode === 'free' && G.state === 'play';
+    this.fullT = full ? this.fullT + dt : 0;
+    const c = this.courier;
+    if (!c) {
+      if (this.fullT > 2.5 && this.courierCD <= 0 && P.grounded && P.n.y > 0.6 && P.pos.distanceTo(this.p) > 55) {
+        const ant = new Ant(G.scene, G.world, P.skin, { hz: 60, noShadow: G.lowQ });
+        const spot = P.pos.clone().addScaledVector(P.f, 3.5).addScaledVector(P.n, 0.4);
+        ant.place(spot, P.n.clone(), P.f.clone().negate());
+        ant.parts.root.scale.setScalar(0.01);
+        this.courier = { ant, state: 'up', t: 0 };
+        G.sfx.dig();
+        G.fx.burst(spot, 24, { color: '#8a5d34', speed: 4, life: 0.8, size: 0.5, gravity: -8, up: P.n });
+        G.hud.toast('🐜 A courier from your colony tunnelled up to meet you! Walk into it to hand over your food.', 4, true);
+      }
+      return;
+    }
+    const a = c.ant;
+    c.t += dt;
+    if (c.state === 'up' || c.state === 'wait') {
+      // pop out of the ground, then wait, facing you, waving its antennae
+      const k = Math.min(1, c.t / 0.5);
+      a.update(dt, { move: _m.set(0, 0, 0), sprint: false, jump: false }, G.bounds);
+      a.parts.root.scale.setScalar(k);
+      if (c.state === 'up' && k >= 1) c.state = 'wait';
+      _f.subVectors(P.pos, a.pos).addScaledVector(a.n, -_f.dot(a.n));
+      if (_f.lengthSq() > 1e-4) a.f.copy(_f.normalize());
+      if (c.state === 'wait' && a.pos.distanceTo(P.pos) < 2.2 && pl.carry.length && pl.mode === 'free') {
+        a.setCarry(pl.carry.length, G.cur.B.crumbColor);
+        G.deliver('courier', a.pos);
+        c.state = 'down'; c.t = 0;
+      } else if (c.t > 25 || !pl.carry.length) { c.state = 'down'; c.t = 0; }
+    } else if (c.state === 'down') {
+      // burrow back home with the goods
+      const k = Math.max(0, 1 - c.t / 0.6);
+      a.parts.root.scale.setScalar(Math.max(0.001, k));
+      a.syncMesh(dt);
+      if (Math.random() < 0.5) G.fx.burst(a.pos, 2, { color: '#8a5d34', speed: 3, life: 0.6, size: 0.4, gravity: -8, up: a.n });
+      if (k <= 0) { a.detach(); this.courier = null; this.courierCD = 40; }
+    }
   }
 
   updateEscorts(dt, targets) {
@@ -325,7 +396,8 @@ export class HomeColony {
 
   dispose() {
     for (const w of [...this.workers, ...this.escorts]) w.ant.detach();
+    this.courier?.ant.detach();
   }
 }
 
-const _m = new THREE.Vector3(), _r = new THREE.Vector3(), _s = new THREE.Vector3();
+const _m = new THREE.Vector3(), _r = new THREE.Vector3(), _s = new THREE.Vector3(), _f = new THREE.Vector3();

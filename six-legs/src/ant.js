@@ -57,6 +57,7 @@ function buildAntMesh(skin, o = {}) {
   const stripeMat = new THREE.MeshStandardMaterial({ color: '#000', transparent: true, opacity: 0.25 });
   for (let i = 0; i < (lite ? 0 : 3); i++) {
     const s = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 6, 24), stripeMat);
+    s.userData.detail = true;
     s.scale.set(0.27 - i * 0.035, 0.235 - i * 0.03, 1); s.position.set(0, 0.11 + i * 0.03, -0.5 - i * 0.13); s.rotation.x = -0.25;
     body.add(s);
   }
@@ -80,6 +81,7 @@ function buildAntMesh(skin, o = {}) {
     }
     // mandible
     const md = seg(new THREE.Vector3(s * 0.08, -0.1, 0.16), new THREE.Vector3(s * (0.02 + 0.03 * (jaw - 1)), -0.13, 0.16 + 0.12 * jaw), 0.03 * Math.sqrt(jaw), 0.012, mat);
+    md.userData.detail = true;
     head.add(md);
   }
 
@@ -88,6 +90,7 @@ function buildAntMesh(skin, o = {}) {
   const antennae = [];
   for (const s of [-1, 1]) {
     const g = new THREE.Group(); g.position.set(s * 0.08, 0.15, 0.12); head.add(g);
+    g.userData.detail = true;
     const p0 = new THREE.Vector3(0, 0, 0), p1 = new THREE.Vector3(s * 0.12, 0.3, 0.05), p2 = new THREE.Vector3(s * 0.2, 0.32, 0.42);
     g.add(seg(p0, p1, 0.025, 0.02, mat));
     const f = new THREE.Group(); f.position.copy(p1); g.add(f);
@@ -116,8 +119,11 @@ function buildAntMesh(skin, o = {}) {
   // Food rides on the back of the gaster
   const carry = new THREE.Group(); carry.position.set(0, 0.34, -0.62); carry.rotation.x = -0.25; body.add(carry);
 
-  root.traverse((m) => { if (m.isMesh) m.castShadow = !lite; });
-  return { root, body, head, legs, antennae, tipMat, mat, eyeMat, glints, carry };
+  root.traverse((m) => { if (m.isMesh) m.castShadow = !lite && !o.noShadow; });
+  // LOD helpers: small details to hide far away, and every mesh (for shadows)
+  const details = [], meshes = [];
+  root.traverse((m) => { if (m.userData.detail) details.push(m); if (m.isMesh) meshes.push(m); });
+  return { root, body, head, legs, antennae, tipMat, mat, eyeMat, glints, carry, details, meshes, lite };
 }
 
 const carryGeo = new THREE.OctahedronGeometry(0.11, 0);
@@ -141,6 +147,9 @@ export class Ant {
     this.flip = 0;
     this.biteT = 0;    // > 0 right after a bite (head snap)
     this.alpha = 1;
+    this.rear = 0;     // 0..1 rearing up before a bite (enemy wind-up)
+    this.lod = 0;      // 0 full, 1 far (no shadows/details), 2 hidden
+    this.noShadow = !!opts.noShadow;
     this.carryN = 0;
     this.pos = new THREE.Vector3();
     this.n = new THREE.Vector3(0, 1, 0);
@@ -169,12 +178,32 @@ export class Ant {
     this.scene.add(this.parts.root);
     this.skin = id;
     if (this.opts?.eyes) this.setEyes(this.opts.eyes);
+    const l = this.lod; this.lod = 0; this.setLod(l || 0);
     const n = this.carryN; this.carryN = -1; this.setCarry(n || 0, this.carryColor);
     const a = this.alpha; this.alpha = -1; this.setAlpha(a ?? 1);
   }
 
   attach(scene) { this.scene = scene; scene.add(this.parts.root); }
   detach() { this.scene?.remove(this.parts.root); }
+
+  // Level of detail for NPC ants: 0 full, 1 far (no shadows, no fine details), 2 hidden.
+  setLod(l) {
+    if (l === this.lod) return;
+    const P = this.parts;
+    P.root.visible = l < 2;
+    if (l < 2) {
+      const far = l === 1;
+      for (const d of P.details || []) d.visible = !far;
+      if (!P.lite) for (const m of P.meshes || []) m.castShadow = !far && !this.noShadow;
+    }
+    this.lod = l;
+  }
+  // Pick the LOD from the camera distance. Returns false when hidden (skip syncMesh).
+  updateLod(camPos, near = 45, far = 170) {
+    const d2 = this.pos.distanceToSquared(camPos);
+    this.setLod(d2 < near * near ? 0 : d2 < far * far ? 1 : 2);
+    return this.lod < 2;
+  }
 
   // Glowing eyes (enemy) or null for the normal glossy black ones.
   setEyes(color) {
@@ -380,6 +409,9 @@ export class Ant {
     // Body bob + squash when squished
     P.body.position.y = (this.grounded ? Math.abs(Math.sin(this.walk * 2)) * 0.025 * amp : 0) + this.flip * 0.3;
     P.body.rotation.z = this.flip * Math.PI;
+    // rear up before a bite: front lifts, body tilts back
+    P.body.rotation.x = -this.rear * 0.55;
+    P.body.position.y += this.rear * 0.18;
     const sq = this.squash;
     P.body.scale.set(1 + sq * 0.9, Math.max(0.12, 1 - sq * 0.88), 1 + sq * 0.5);
     this.biteT = Math.max(0, this.biteT - dt);

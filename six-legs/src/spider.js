@@ -123,7 +123,7 @@ export class SpiderAI {
     this.leapAt(p.clone().addScaledVector(this.G.ant.vel, 0.5));
     this.G.hud.warn('🕷️ THE SPIDER IS COMING!');
     setTimeout(() => this.G.hud.warn(null), 1600);
-    this.G.fact('spider', '🕷️ RUN! Sprint (Shift) is faster than the spider. Bite (E), your power (F) or your colony\'s soldiers can stun it.');
+    this.G.fact('spider', '🕷️ RUN! Sprint (Shift) is faster than the spider. Bite (E), your power (F) or your colony\'s soldiers can stun it.', true);
   }
 
   giveUp() {
@@ -142,6 +142,7 @@ export class SpiderAI {
 
   // Bitten / burned / spat on / an escort jumped it.
   hit() {
+    this.G.hitStop(0.08); this.G.hud.shake(0.3);
     if (this.state === 'wrap') { this.G.endWrap(true); return true; }
     return this.stun();
   }

@@ -34,12 +34,20 @@ every attack.
 | `Q` | X | **Sniff**: reveals the nearest 3 secrets on the compass |
 | `E` | B | **Bite**: knocks out an enemy ant in front of you (short cooldown) |
 | `F` | RB / LB | **Power**: your skin's special move (see below). Hold it as Fire… |
+| `R` | LT | **Lock on** to the enemy nearest the middle of the screen (again to let go). The camera tracks it, and bite, spit, dash and fire all aim at it |
 | `Space` (mash) | A (mash) | Struggle free when the spider wraps you or a bird grabs you |
 | `P` | Y | **Photo mode**: hides the HUD; `Space` saves a PNG |
 | `Esc` | Start | Pause + world map (fast travel) |
 | `M` | | Mute |
 
-On touch devices you get a joystick, drag-to-look, and BITE / POWER / SNIFF / RUN / JUMP buttons (tap JUMP to mash).
+On touch devices you get a joystick, drag-to-look and four big buttons: BITE, POWER, RUN and JUMP (it turns into MASH!
+when something has you). Tap the compass to sniff, and tap an enemy to lock on (tap empty space to let go). The first
+time the game runs on a phone or a low-end computer it starts in the light quality preset (no tilt-shift, lower
+resolution, fewer shadows and workers); switch *High quality* back on in the menu if your device can take it.
+
+A **GOAL** line under your hearts always says what to do next: bring food home, follow a light beam, raid a colony,
+or *MASH!* when something has you. It turns red when you're under attack. One-time tips wait for a calm moment instead
+of popping up mid-fight.
 
 ## Ant powers (F)
 
@@ -74,7 +82,7 @@ invulnerability. **Chill mode** turns off every attack.
 | 🐦 Pigeon peck | THE STREET | −1 heart |
 | 🦅 Bird | THE TREE | Grabs you and carries you off. **Mash Space** within ~3.6 s to drop free (no fall damage); fail and it drops you in its nest at the top of the tree |
 | 🕷️ The spider | THE TREE | Waits in its web, leaps at you if you come within ~42 units, then chases (faster than you walk, slower than you sprint). If it catches you it wraps you in silk: **mash Space** within ~3 s or it's *WRAPPED UP*. Break free and it's stunned. It gives up after ~30 s or if you get ~110 units away, and climbs back to its web on a silk line |
-| ⚠️ Rival colony guards | Every world | Red-eyed guards chase you when you get close and bite (−1 heart), then back off. Outrun them and they give up |
+| ⚠️ Rival colony guards | Every world | Red-eyed guards chase you when you get close. Before a bite they **rear up with glowing jaws** for about half a second: jump, dash, step back or bite first. If the lunge lands it's −1 heart and they back off. Outrun them and they give up |
 | ☕ The coffee | THE FLOOR | Boiled |
 
 ## Colonies
@@ -86,7 +94,10 @@ invulnerability. **Chill mode** turns off every attack.
 
 **Your colony.** Every world has a 🏠 home hill (it's on the compass) with workers trundling around it. Food you pick
 up rides on your back until you walk onto the hill to deliver it. You can only carry so much (you'll see *FULL*), and
-dying drops what you carried back where you found it. Nothing can attack you at your hill. Delivered food levels the
+dying drops what you carried back where you found it. While you carry food, glowing green pheromone dots drift off
+toward home. Long trip? Any **friendly colony** (one you've raided, or one that matches your skin) will take your food
+home for you at its mound, and when your back is full and you're far from home a **courier** worker tunnels up beside
+you: walk into it to hand everything over (once every 40 s). Nothing can attack you at your hill. Delivered food levels the
 colony up, the hill grows and more workers move in:
 
 | Level | Food delivered | Perk |

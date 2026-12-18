@@ -293,3 +293,30 @@ body.touch #power { bottom: 112px; }
 .tbtns { flex-wrap: wrap; justify-content: flex-end; max-width: 240px; }
 .tbtns #t-bite { background: #ff3ea5cc; }
 .tbtns #t-power { background: #7b2cffcc; }
+
+/* ── Goal tracker, lock-on, touch layout v2 ──────────────────────────── */
+#goal { display: flex; align-items: center; gap: 7px; max-width: min(380px, 60vw); background: #120d1fd0; border: 2px solid var(--accent);
+  border-radius: 10px; padding: 4px 10px 4px 5px; font-size: 13px; font-weight: 700; line-height: 1.25; backdrop-filter: blur(4px); }
+#goal .gk { font-family: var(--display); font-size: 10px; background: var(--accent); color: var(--ink); padding: 2px 5px; border-radius: 5px; flex: none; }
+#goal.urgent { border-color: #ff1f4b; animation: blink .3s steps(2) 3; }
+#goal.urgent .gk { background: #ff1f4b; color: #fff; }
+#goal.bump { animation: goalIn .45s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes goalIn { from { transform: translateX(-12px); opacity: 0; } }
+
+.tbtns { max-width: 200px; gap: 12px; }
+.tbtns button { width: 82px; height: 82px; font-size: 13px; }
+.tbtns #t-jump.mash { background: var(--lime); color: var(--ink); animation: blink .2s steps(2) infinite; }
+body.touch #compass { pointer-events: auto; cursor: pointer; }
+body.touch #compass::after { content: '👃 tap'; position: absolute; right: 22%; bottom: 1px; font-size: 9px; font-weight: 700; opacity: .7; }
+body.touch #power { bottom: 24px; right: 228px; }
+@media (max-height: 460px) { .tbtns button { width: 66px; height: 66px; font-size: 11px; } .tbtns { max-width: 170px; } body.touch #power { right: 190px; } #goal { font-size: 11.5px; } }
+body.touch #hint { display: none; }
+body.touch #surface { bottom: 168px; }
+body.touch .struggle-key { font-size: 0; }
+body.touch .struggle-key::after { content: 'TAP  MASH!  TAP  MASH!'; font-family: var(--display); font-size: 14px; }
+@media (max-height: 460px) {
+  #struggle { top: 20%; width: min(300px, 70vw); padding: 8px 12px 10px; }
+  #struggle-title { font-size: 18px; margin-bottom: 5px; }
+  #struggle .sbar { height: 16px; }
+}
+body.touch .struggle-key kbd { display: none; }

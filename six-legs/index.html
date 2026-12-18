@@ -53,6 +53,7 @@
         <div><kbd>Q</kbd> sniff for secrets</div>
         <div><kbd>E</kbd> bite</div>
         <div><kbd>F</kbd> your ant's power</div>
+        <div><kbd>R</kbd> lock on to an enemy</div>
         <div><kbd>P</kbd> photo mode</div>
         <div><kbd>Esc</kbd> pause + map</div>
         <div><kbd>M</kbd> mute</div>
@@ -66,6 +67,7 @@
     <div id="topleft">
       <div id="biome-chip" class="chip"></div>
       <div id="hearts"></div>
+      <div id="goal"><span class="gk">GOAL</span><span id="goal-text"></span></div>
       <div class="stats">
         <div class="stat"><span class="ico">✦</span><b id="st-disc">0/0</b><small>finds</small></div>
         <div class="stat"><span class="ico">◆</span><b id="st-crumb">0/0</b><small id="st-crumb-label">crumbs</small></div>
@@ -83,7 +85,7 @@
     <div id="warn" class="hidden"></div>
     <div id="gate" class="hidden"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="track" /><circle id="gate-ring" cx="50" cy="50" r="44" class="ring" /></svg><span id="gate-label"></span></div>
     <div id="hint">
-      <span><kbd>WASD</kbd> crawl</span><span><kbd>Shift</kbd> sprint</span><span><kbd>Space</kbd> jump</span><span><kbd>Q</kbd> sniff</span><span><kbd>E</kbd> bite</span><span><kbd>F</kbd> power</span><span><kbd>P</kbd> photo</span><span>click to look around</span>
+      <span><kbd>WASD</kbd> crawl</span><span><kbd>Shift</kbd> sprint</span><span><kbd>Space</kbd> jump</span><span><kbd>Q</kbd> sniff</span><span><kbd>E</kbd> bite</span><span><kbd>F</kbd> power</span><span><kbd>R</kbd> lock on</span><span><kbd>P</kbd> photo</span><span>click to look around</span>
     </div>
     <div id="surface"></div>
     <div id="power">
@@ -135,7 +137,6 @@
     <div class="tbtns">
       <button id="t-bite">BITE</button>
       <button id="t-power">POWER</button>
-      <button id="t-sniff">SNIFF</button>
       <button id="t-sprint">RUN</button>
       <button id="t-jump">JUMP</button>
     </div>

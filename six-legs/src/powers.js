@@ -115,16 +115,29 @@ export class Powers {
       const r = tg.kind === 'spider' ? BITE_R + 1.6 : BITE_R;
       if (d > r) continue;
       if (d > 1 && _v.dot(A.f) / d < -0.2) continue; // has to be roughly in front
-      if (d < bd) { bd = d; best = tg; }
+      const sc = d - (tg.threat ? 1.5 : 0); // the guard about to bite you comes first
+      if (sc < bd) { bd = sc; best = tg; }
     }
+    const L = G.lockTarget();
+    if (L && L.pos.distanceTo(A.pos) < (L.kind === 'spider' ? BITE_R + 2.4 : BITE_R + 0.8)) best = L; // locked: bite that one
     if (best) best.hit('bite');
     G.fact('bite', '🦷 Bite (E) knocks out enemy ants. Your skin\'s power is on F.');
   }
 
   // ── F: skin power ───────────────────────────────────────────────────────
+  // Turn to face the locked target (dash / fire aim where you locked on).
+  faceLock(maxD) {
+    const G = this.G, A = G.ant, L = G.lockTarget();
+    if (!L || L.pos.distanceTo(A.pos) > maxD) return;
+    _v.subVectors(L.pos, A.pos).addScaledVector(A.n, -_v.dot(A.n));
+    if (_v.lengthSq() > 1e-4) A.f.copy(_v.normalize());
+  }
+
   activate() {
     const G = this.G, A = G.ant, D = this.def;
     this.cd = D.cd;
+    if (this.skin === 'midnight') this.faceLock(20);
+    if (this.skin === 'fire') this.faceLock(14);
     switch (this.skin) {
       case 'midnight': {
         this.dashT = 0.32;
@@ -155,10 +168,12 @@ export class Powers {
         if (dir.dot(A.n) < 0.05) dir.addScaledVector(A.n, 0.05 - dir.dot(A.n)).normalize();
         // gentle aim assist: lock onto a hostile roughly where you're aiming
         let lock = null, best = 0.8;
+        const L = G.lockTarget();
+        if (L && L.pos.distanceTo(m.position) < 32) { lock = L; best = 2; }
         for (const tg of G.targets()) {
           _v.subVectors(tg.pos, m.position);
           const d = _v.length();
-          if (d > 16 || d < 0.5) continue;
+          if (d > 16 || d < 0.5 || best > 1) continue;
           const c = _v.dot(dir) / d;
           if (c > best) { best = c; lock = tg; }
         }
