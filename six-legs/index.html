@@ -38,7 +38,7 @@
       <div id="skins" class="skins"></div>
 
       <div class="opts">
-        <label class="tog"><input type="checkbox" id="opt-chill" /> <span>Chill mode</span> <small>no stomps, no birds</small></label>
+        <label class="tog"><input type="checkbox" id="opt-chill" /> <span>Chill mode</span> <small>no stomps, birds, bites or spiders</small></label>
         <label class="tog"><input type="checkbox" id="opt-tilt" checked /> <span>Macro lens</span> <small>tilt-shift blur</small></label>
         <label class="tog"><input type="checkbox" id="opt-hq" checked /> <span>High quality</span> <small>shadows + sharpness</small></label>
       </div>
@@ -51,11 +51,13 @@
         <div><kbd>Shift</kbd> sprint</div>
         <div><kbd>Space</kbd> jump / let go</div>
         <div><kbd>Q</kbd> sniff for secrets</div>
+        <div><kbd>E</kbd> bite</div>
+        <div><kbd>F</kbd> your ant's power</div>
         <div><kbd>P</kbd> photo mode</div>
         <div><kbd>Esc</kbd> pause + map</div>
         <div><kbd>M</kbd> mute</div>
       </div>
-      <p class="fine">You can climb <i>anything</i>. Walls, table legs, the dog. Walk straight into it.</p>
+      <p class="fine">You can climb <i>anything</i>. Walls, table legs, the dog. Walk straight into it. Carry food home to your 🏠 colony to level it up.</p>
     </div>
   </div>
 
@@ -63,9 +65,11 @@
   <div id="hud" class="hidden">
     <div id="topleft">
       <div id="biome-chip" class="chip"></div>
+      <div id="hearts"></div>
       <div class="stats">
         <div class="stat"><span class="ico">✦</span><b id="st-disc">0/0</b><small>finds</small></div>
         <div class="stat"><span class="ico">◆</span><b id="st-crumb">0/0</b><small id="st-crumb-label">crumbs</small></div>
+        <div class="stat" id="carry-stat"><span class="ico">🎒</span><b id="st-carry">0/10</b><small>carrying</small></div>
       </div>
     </div>
     <div id="compass"><div id="compass-strip"></div><div class="compass-needle"></div></div>
@@ -79,10 +83,27 @@
     <div id="warn" class="hidden"></div>
     <div id="gate" class="hidden"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="track" /><circle id="gate-ring" cx="50" cy="50" r="44" class="ring" /></svg><span id="gate-label"></span></div>
     <div id="hint">
-      <span><kbd>WASD</kbd> crawl</span><span><kbd>Shift</kbd> sprint</span><span><kbd>Space</kbd> jump</span><span><kbd>Q</kbd> sniff</span><span><kbd>P</kbd> photo</span><span>click to look around</span>
+      <span><kbd>WASD</kbd> crawl</span><span><kbd>Shift</kbd> sprint</span><span><kbd>Space</kbd> jump</span><span><kbd>Q</kbd> sniff</span><span><kbd>E</kbd> bite</span><span><kbd>F</kbd> power</span><span><kbd>P</kbd> photo</span><span>click to look around</span>
     </div>
     <div id="surface"></div>
+    <div id="power">
+      <div id="bite-chip"><kbd>E</kbd> BITE</div>
+      <div class="power-dial">
+        <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="track" /><circle id="power-ring" cx="50" cy="50" r="44" class="ring" /></svg>
+        <span id="power-ico"></span><span id="power-cd">F</span>
+      </div>
+      <div id="power-name"></div>
+      <div id="inferno-cd" class="hidden"></div>
+      <div id="charge" class="hidden"><div id="charge-fill"></div><span>INFERNO</span></div>
+    </div>
+    <div id="struggle" class="hidden">
+      <div id="struggle-title">MASH SPACE!</div>
+      <div class="sbar"><div id="struggle-fill"></div></div>
+      <div class="tbar"><div id="struggle-time"></div></div>
+      <div class="struggle-key"><kbd>SPACE</kbd> <kbd>SPACE</kbd> <kbd>SPACE</kbd></div>
+    </div>
   </div>
+  <div id="hurt"></div>
 
   <div id="photo" class="hidden">
     <div class="photo-frame"></div>
@@ -99,6 +120,8 @@
       <h2>World map · fast travel</h2>
       <div id="map" class="cards"></div>
       <div id="pause-stats" class="pause-stats"></div>
+      <h2>Your colony</h2>
+      <div id="colony-panel" class="colony-panel"></div>
       <div class="row-btns">
         <button id="resume" class="big-btn">RESUME</button>
         <button id="to-menu" class="ghost-btn">MAIN MENU</button>
@@ -110,6 +133,8 @@
   <div id="touch" class="hidden">
     <div id="joy"><div id="knob"></div></div>
     <div class="tbtns">
+      <button id="t-bite">BITE</button>
+      <button id="t-power">POWER</button>
       <button id="t-sniff">SNIFF</button>
       <button id="t-sprint">RUN</button>
       <button id="t-jump">JUMP</button>

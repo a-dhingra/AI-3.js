@@ -220,3 +220,76 @@ h2 { font-family: var(--display); font-weight: 400; font-size: 15px; letter-spac
 .tbtns { position: absolute; right: 20px; bottom: 24px; display: flex; gap: 10px; pointer-events: auto; }
 .tbtns button { width: 68px; height: 68px; border-radius: 50%; font-family: var(--display); font-size: 12px; background: #120d1fb3; color: var(--paper); border: 3px solid var(--paper); touch-action: none; }
 .tbtns button.on { background: var(--lime); color: var(--ink); }
+
+/* ── Hearts, carry, power, struggle ──────────────────────────────────── */
+#hearts { display: flex; gap: 3px; font-size: 22px; line-height: 1; filter: drop-shadow(0 2px 0 var(--ink)); }
+#hearts i { font-style: normal; color: #ff2f5b; text-shadow: 0 0 10px #ff2f5b88; }
+#hearts i.off { color: #ffffff55; text-shadow: none; }
+#hearts.blink { animation: blink .18s steps(2) infinite; }
+#hearts.bump { animation: bump .35s; }
+@keyframes blink { 50% { opacity: .35; } }
+#carry-stat.has .ico { filter: drop-shadow(0 0 6px var(--lime)); }
+#carry-stat.full { border-color: var(--orange); }
+#carry-stat.full b { color: var(--orange); }
+#carry-stat.bump { animation: bump .35s; }
+
+#power { position: absolute; right: 18px; bottom: 18px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+body.touch #power { bottom: 112px; }
+.power-dial { position: relative; width: 74px; height: 74px; }
+.power-dial svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.power-dial .track { fill: #120d1fb3; stroke: #ffffff2a; stroke-width: 9; }
+.power-dial .ring { fill: none; stroke: var(--accent); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 276.5; stroke-dashoffset: 0; transition: stroke-dashoffset .1s linear; }
+#power.ready .ring { stroke: var(--lime); }
+#power.ready .power-dial { animation: pready 1.6s ease-in-out infinite; }
+#power.active .ring { stroke: #fff; }
+@keyframes pready { 50% { filter: drop-shadow(0 0 8px var(--lime)); } }
+#power-ico { position: absolute; inset: 0; display: grid; place-items: center; font-size: 30px; }
+#power-cd { position: absolute; right: -4px; bottom: -4px; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; display: grid; place-items: center;
+  font-family: var(--display); font-size: 12px; background: var(--ink); color: var(--paper); border: 2px solid var(--paper); }
+#power.ready #power-cd { background: var(--lime); color: var(--ink); border-color: var(--ink); }
+#power-name { font-family: var(--display); font-size: 12px; background: #120d1fd9; padding: 3px 8px; border-radius: 8px; border: 2px solid var(--accent); white-space: nowrap; }
+#inferno-cd { font-family: var(--display); font-size: 11px; color: #ffb37a; text-shadow: 0 1px 3px #000; }
+#charge { position: relative; width: 120px; height: 14px; border-radius: 7px; background: #120d1fd9; border: 2px solid #ff7a2a; overflow: hidden; }
+#charge-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #ff3a1a, #ffd23f); }
+#charge span { position: relative; display: block; text-align: center; font-family: var(--display); font-size: 9px; line-height: 10px; color: #fff; text-shadow: 0 1px 2px #000; }
+#bite-chip { font-family: var(--display); font-size: 11px; background: #120d1fd9; padding: 3px 8px; border-radius: 8px; border: 2px solid #ffffff55; }
+#bite-chip.cool { opacity: .4; }
+
+#struggle { position: absolute; left: 50%; top: 36%; transform: translateX(-50%); width: min(360px, 84vw); text-align: center;
+  background: #120d1fe6; border: 4px solid var(--ink); outline: 3px solid #fff; border-radius: 16px; padding: 12px 14px 14px; box-shadow: 6px 6px 0 var(--pink); animation: shake .2s infinite; }
+#struggle-title { font-family: var(--display); font-size: clamp(18px, 4.6vw, 28px); color: #fff; margin-bottom: 8px; }
+#struggle .sbar { height: 22px; border-radius: 11px; background: #ffffff22; border: 2px solid #fff; overflow: hidden; }
+#struggle-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--lime), var(--cyan)); }
+#struggle .tbar { height: 6px; margin-top: 6px; border-radius: 3px; background: #ffffff1a; overflow: hidden; }
+#struggle-time { height: 100%; background: #ff1f4b; }
+.struggle-key { margin-top: 8px; font-size: 14px; color: var(--lime); animation: blink .25s steps(2) infinite; }
+
+#hurt { position: fixed; inset: 0; pointer-events: none; z-index: 11; opacity: 0; background: radial-gradient(circle, transparent 35%, #ff1f4bcc 100%); }
+#hurt.on { animation: hurt .55s ease-out; }
+@keyframes hurt { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+.cmark.spider { top: 32%; font-size: 18px; color: #ff4060; }
+.cmark.rival, .cmark.home { top: 32%; font-size: 15px; }
+.cmark.rival small, .cmark.home small, .cmark.spider small { font-family: var(--body); font-size: 10px; font-weight: 700; margin-left: 2px; }
+.cmark.rival { color: #ff4060; }
+.cmark.home { color: var(--lime); }
+.cmark.home.pulse { transform: translate(-50%, -50%) scale(1.35); text-shadow: 0 0 10px var(--lime); }
+
+.skin { flex-direction: row; text-align: left; }
+.skin .pw { display: block; font-size: 10.5px; font-weight: 700; opacity: .75; letter-spacing: .3px; }
+.skin.sel .pw { opacity: .9; }
+
+.colony-panel { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.colony-panel div { border: 2px solid #ffffff44; border-radius: 12px; padding: 8px 12px; font-size: 13px; }
+.colony-panel b { display: block; font-family: var(--display); font-weight: 400; font-size: 20px; color: var(--lime); }
+.colony-panel .next { grid-column: 1 / -1; }
+.colony-panel .bar { height: 10px; border-radius: 5px; background: #ffffff22; overflow: hidden; margin: 6px 0 4px; }
+.colony-panel .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--lime), var(--cyan)); }
+
+.card.b-dustbin { background: linear-gradient(135deg, #e7c6ff, #5b2a9a); color: var(--paper); }
+.card.b-dustbin .prog span { background: #0000004d; }
+.cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+
+.tbtns { flex-wrap: wrap; justify-content: flex-end; max-width: 240px; }
+.tbtns #t-bite { background: #ff3ea5cc; }
+.tbtns #t-power { background: #7b2cffcc; }
