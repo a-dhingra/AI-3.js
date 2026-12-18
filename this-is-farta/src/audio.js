@@ -129,6 +129,8 @@ export function createAudio() {
     trumpet() { if (!ensure()) return; fart({ dur: 1.0, f0: 230, f1: 240, wob: 0.04, air: 0.05, stutter: 0 }, 0.6); [0, 4, 7, 12].forEach((n, i) => tone(349 * Math.pow(2, n / 12), i === 3 ? 0.5 : 0.16, { type: 'sawtooth', vol: 0.14, lp: 1800, delay: 0.9 + i * 0.13 })); },
     sbd() { noise(1.6, { vol: 0.05, freq: 3000, type: 'highpass' }); tone(50, 2, { vol: 0.25, to: 40, delay: 0.6 }); },
     radio(v = 1) { if (!ensure()) return; noise(0.35 * v, { vol: 0.18, freq: 2400, type: 'bandpass', q: 0.7 }); tone(1400, 0.08, { type: 'square', vol: 0.03, to: 700, delay: 0.25 * v }); },
+    bark(v = 1) { if (!ensure()) return; for (let i = 0; i < 2; i++) { tone(560, 0.09, { type: 'square', vol: 0.12 * v, to: 330, lp: 1500, delay: i * 0.16 }); noise(0.07, { vol: 0.12 * v, freq: 900, type: 'bandpass', q: 2, delay: i * 0.16 }); } },
+    whimper() { if (!ensure()) return; tone(950, 0.45, { vol: 0.07, to: 620, vib: 9, attack: 0.05 }); tone(820, 0.35, { vol: 0.05, to: 560, vib: 9, delay: 0.5 }); },
     drum() { tone(95, 0.45, { vol: 0.9, to: 40 }); noise(0.5, { vol: 0.4, freq: 240, out: wet }); },
   };
 }

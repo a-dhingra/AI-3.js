@@ -19,20 +19,26 @@ import { createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createHud } from './hud.js';
 import { createRadio } from './radio.js';
+import { HATS, HAT_IDS, makeHat } from './hats.js';
+import { Dog, DOG_NAME } from './dog.js';
 
 const $ = (id) => document.getElementById(id);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const smooth = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
 const EYE = 1.62, SAVE = 'farta.v1';
 
-let save = { best: 0, bestDay: 0, spin: true, auto: false, mirror: true };
+let save = { best: 0, bestDay: 0, spin: true, auto: false, mirror: true, hats: [], hat: null };
 try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE)) }; } catch { /* fresh */ }
+save.hats = (save.hats || []).filter((id) => HATS[id]); if (!HATS[save.hat]) save.hat = null;
 const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch { /* private mode */ } };
 
 // ── Renderer ─────────────────────────────────────────────────────────────────
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const MOBILE = matchMedia('(pointer: coarse)').matches;                 // phones and tablets get lighter settings
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !MOBILE, powerPreference: 'high-performance' });
+// Resolution adapts: start a little low on phones, drop a step when frames run slow, creep back up when there's room.
+const RES = { cap: Math.min(devicePixelRatio, MOBILE ? 1.25 : 1.5), min: 0.6, n: 0, acc: 0, ceil: 9 };
+renderer.setPixelRatio(RES.cap);
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -40,7 +46,7 @@ const scene = new THREE.Scene(), FOG = new THREE.Color(0.5, 0.5, 0.5);
 scene.background = FOG; scene.fog = new THREE.FogExp2(FOG, 0.0175);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 400); camera.rotation.order = 'YXZ'; scene.add(camera);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x6a6a6a, 1.9); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffffff, 2.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+const sun = new THREE.DirectionalLight(0xffffff, 2.6); sun.castShadow = true; sun.shadow.mapSize.setScalar(MOBILE ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
 Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 120 }); scene.add(sun, sun.target);
 const SUN = new THREE.Vector3(26, 40, 18);
 const disc = new THREE.Mesh(new THREE.CircleGeometry(15, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 0.95, 0.95), fog: false, depthWrite: false })); disc.renderOrder = -1; scene.add(disc);
@@ -63,10 +69,18 @@ const grade = new ShaderPass({
       gl_FragColor = vec4(o, 1.);
     }`,
 });
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: MOBILE ? 2 : 4 }));
 composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.5, 0.95)); composer.addPass(new OutputPass()); composer.addPass(grade);
 function resize() { renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
+function tuneRes(raw) {
+  if (g.mode !== 'play' || raw > 0.25) { RES.n = RES.acc = 0; return; }
+  RES.n++; RES.acc += raw; if (RES.acc < 2) return;
+  const fps = RES.n / RES.acc, pr = renderer.getPixelRatio(); RES.n = RES.acc = 0;
+  if (fps < 42 && pr > RES.min) { RES.ceil = pr - 0.1; renderer.setPixelRatio(Math.max(RES.min, pr - 0.2)); resize(); }
+  else if (fps > 57 && pr + 0.1 < Math.min(RES.cap, RES.ceil)) { renderer.setPixelRatio(Math.min(RES.cap, RES.ceil, pr + 0.1)); resize(); }
+}
+const buzz = (p) => { if (MOBILE) try { navigator.vibrate?.(p); } catch { /* no buzzer */ } };
 
 // ── World ────────────────────────────────────────────────────────────────────
 await Promise.race([document.fonts?.load('40px Bangers'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});   // signs are painted with it
@@ -107,6 +121,8 @@ function updateBlobs() {
   for (const z of zombies.list) { const l = z.lift || 0, down = Math.abs(z.rig.J.tilt.rotation.x) > 0.8; put(z.pos.x, z.pos.z, (down ? 2.1 : 1.25) * z.rig.scale * (1 + l * 0.2), 0.62 * Math.max(0, 1 - Math.abs(l) / 5)); }
   for (const f of foods) if (f.gr.visible) put(f.pos.x, f.pos.z, 0.7, 0.5);
   if (g.mode === 'super') put(player.pos.x, player.pos.z, 1.25, 0.62);
+  if (dog.root.visible) put(dog.pos.x, dog.pos.z, 1.0, 0.55 - Math.max(0, dog.J.body.position.y - 0.46));
+  for (const h of hatsOut) if (h.rest) put(h.g.root.position.x, h.g.root.position.z, 0.6, 0.45);
   for (const c of containers) if (c.pos.distanceTo(camera.position) < 30) put(c.pos.x, c.pos.z, 1.9, 0.6);
   blobs.count = n; blobs.instanceMatrix.needsUpdate = blobs.instanceColor.needsUpdate = true;
 }
@@ -123,7 +139,7 @@ const game = {
   hurt(z) {
     if (!game.canBeHurt()) return;
     g.hearts--; act.hurt = 0.55; player.iframe = 1.6; player.knock.set(player.pos.x - z.pos.x, 0, player.pos.z - z.pos.z).normalize().multiplyScalar(9);
-    audio.hurt(); hud.flash('ouch'); game.shake(0.6); hud.toast(pick(['OW! MY BRAIN!', 'HEY! NO NIBBLING!', 'BONK!', 'PERSONAL SPACE!']), 'You lost a heart', '#fff', 1.4);
+    audio.hurt(); buzz([70, 40, 70]); hud.flash('ouch'); game.shake(0.6); hud.toast(pick(['OW! MY BRAIN!', 'HEY! NO NIBBLING!', 'BONK!', 'PERSONAL SPACE!']), 'You lost a heart', '#fff', 1.4);
     if (g.hearts <= 0) gameOver('NIBBLED');
   },
   defeated(z, chain = false) {
@@ -131,14 +147,25 @@ const game = {
     const p = z.pts * g.combo; g.score += p; hud.points(p, z.pos.clone().setY(1.9));
     if (g.combo > 1) hud.shout(['DOUBLE TOOT!', 'TRIPLE TOOT!', 'MEGA TOOT!', 'MASS EVACUATION!'][Math.min(3, g.combo - 2)], GAS[z.gas || 'farti'].color, 0.8, 1.3, true);
     else if (!chain) hud.shout(pick(['BRAAAP!', 'PFFFFT!', 'TOOT!', 'PARP!', 'BLORT!', 'THRRRP!']), GAS[z.gas || 'farti'].color, 0.75, 0.9, true);
+    if (z.hat) popHat(z);
     if (g.left === 0 && g.breakT <= 0) {
       g.breakT = 10; later(1.5, () => hud.toast(`DAY ${g.day} SURVIVED`, 'The air will never be the same. +1 heart', '#fff', 3)); g.hearts = Math.min(5, g.hearts + 1);
       later(3.2, () => { if (g.mode === 'play' || g.mode === 'super') radio.play({ day: g.day, gassed: g.gassed, kicks: g.kicks, hearts: g.hearts, tins: g.tins }); });   // a word from Radio Rubble before dawn
     }
   },
   intoPit() { g.score += 500; hud.shout('WELL DONE! +500', '#ffc61a', 1); },
+  // Some zombies get a hat. Only those whose own hair or hat leaves room on top.
+  dress(z) {
+    const room = (z.kind === 'shambler' && z.rig.variant !== 2) || z.kind === 'jogger';
+    if (!room || Math.random() > 0.32) return;
+    const missing = HAT_IDS.filter((id) => !save.hats.includes(id)), id = missing.length && Math.random() < 0.65 ? pick(missing) : pick(HAT_IDS);
+    const h = makeHat(id); h.root.position.set(0, z.kind === 'jogger' ? 0.56 : 0.535, 0.01); h.root.rotation.set(-0.1 + Math.random() * 0.15, Math.random() - 0.5, (Math.random() - 0.5) * 0.35);
+    z.rig.J.head.add(h.root); z.hat = h;
+  },
+  stink(p, r = 8) { dog.smell(p, r); },
+  dogFound(c) { if (!g.dogTip) { g.dogTip = true; hud.toast(`${DOG_NAME.toUpperCase()} FOUND SNACKS`, `${DOG_NAME} is sitting by a ${c.name} that has food in it. Go and search it!`, '#fff', 3.5); } },
 };
-const zombies = new Zombies(scene, game);
+const zombies = new Zombies(scene, game), dog = new Dog(scene, game);
 const later = (t, fn) => timers.push({ t, fn });
 
 // ── Food in the world ────────────────────────────────────────────────────────
@@ -151,7 +178,7 @@ function dropFood(id, pos, from = null) {
 }
 function removeFood(f) { f.gr.removeFromParent(); f.halo.material.dispose(); f.halo.geometry.dispose(); foods = foods.filter((o) => o !== f); if (f.id === 'farti') beam.visible = foods.some((o) => o.id === 'farti'); }
 function restock() {
-  for (const c of containers) c.setOpen(false);
+  for (const c of containers) { c.setOpen(false); c.empty = false; }
   while (foods.filter((f) => f.id !== 'farti').length < 14) { const p = city.openSpot(0, 0, 6, 88); if (p) dropFood(randomFood(), p); else break; }
   if (!foods.some((f) => f.id === 'farti')) { const p = city.openSpot(player.pos.x, player.pos.z, 28, 55); if (p) dropFood('farti', p); }
 }
@@ -173,7 +200,7 @@ function eat(f) {
 function oopsie() {
   if (g.mode !== 'play') return;
   const id = GAS_IDS.find((k) => k !== 'farti' && g.toots[k] > 0); if (!id) return;
-  g.toots[id]--; audio.fart(GAS[id].synth, 0.8); game.shake(0.3); hud.shout('OOPSIE!', GAS[id].color, 1); hud.toast('TUMMY TOO FULL', 'Everyone heard that. EVERYONE.', GAS[id].color);
+  g.toots[id]--; audio.fart(GAS[id].synth, 0.8); buzz(60); game.shake(0.3); game.stink(player.pos); hud.shout('OOPSIE!', GAS[id].color, 1); hud.toast('TUMMY TOO FULL', 'Everyone heard that. EVERYONE.', GAS[id].color);
   puffs.burst(new THREE.Vector3(player.pos.x, 0.8, player.pos.z), 24, 3, { color: GAS[id].color, size: 0.6, life: 2 });
   for (let i = 0; i < 2 && g.toSpawn > 0; i++) if (zombies.spawn(g.day)) g.toSpawn--;
 }
@@ -184,17 +211,17 @@ function mystery(force) {
   let sub = pick(m.sub);
   if (m.id === 'burp') { audio.burp(); act.empty = 1.1; game.shake(0.15); }
   else if (m.id === 'squeak') {
-    audio.squeak(); puffs.burst(here, 10, 1.2, { color: pink, size: 0.3, life: 1.2, alpha: 0.4 });
+    audio.squeak(); game.stink(player.pos, 3); puffs.burst(here, 10, 1.2, { color: pink, size: 0.3, life: 1.2, alpha: 0.4 });
     for (const z of zombies.alive()) if (z.state !== 'rise' && z.state !== 'lunge' && z.pos.distanceTo(player.pos) < 4.5) {
       z.vel.copy(z.pos).sub(player.pos).setY(0).normalize().multiplyScalar(4); zombies.set(z, 'stagger'); hud.bubble(pick(['Huh?', 'Was that a duck?', '???', 'Aww.']), (o) => zombies.headPos(z, o), 1.4);
     }
   } else if (m.id === 'trumpet') {
-    audio.trumpet(); game.shake(0.35); puffs.burst(here, 26, 3, { color: pink, size: 0.5, life: 1.6, alpha: 0.45 });
+    audio.trumpet(); game.shake(0.35); game.stink(player.pos); puffs.burst(here, 26, 3, { color: pink, size: 0.5, life: 1.6, alpha: 0.45 });
     const id = pick(['beans', 'cabbage', 'cheese', 'prunes']), n = Math.min(2, MAX_TOOTS - tummy());
     g.toots[id] += n; if (n && !g.toots[g.sel]) g.sel = id;
     sub = n ? `+${n} ${GAS[id].name}. The tummy plays jazz now.` : 'Tummy too full to keep any of it. Lovely tune though.';
   } else {                                                        // silent but deadly: everyone close, any direction
-    audio.sbd(); rings.add(player.pos.clone(), GAS.cabbage.color, 10, 1.6);
+    audio.sbd(); game.stink(player.pos, 10); rings.add(player.pos.clone(), GAS.cabbage.color, 10, 1.6);
     for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; puffs.add(here, new THREE.Vector3(Math.cos(a), 0.05, Math.sin(a)).multiplyScalar(4 + Math.random() * 3), { color: GAS.cabbage.color, size: 0.5, grow: 3, life: 1.8, alpha: 0.18, drag: 1.2 }); }
     for (const z of zombies.alive()) {
       const d = z.pos.distanceTo(player.pos); if (d > 10 || (z.state === 'rise' && z.t < 0.7)) continue;
@@ -206,7 +233,7 @@ function mystery(force) {
 function openContainer(c) {
   c.setOpen(true); act.reach = 0.35; audio.open(); g.score += 10;
   const p = c.pos.clone().addScaledVector(c.dir, 1.15); city.resolve(p, 0.25);
-  if (Math.random() < 0.14) { hud.toast('EMPTY!', pick(['Just a sad sock.', 'A moth flew out. It looked hungry too.', 'An IOU from the last survivor.']), '#ddd'); return; }
+  if (!c.dog && Math.random() < 0.14) { c.empty = true; hud.toast('EMPTY!', pick(['Just a sad sock.', 'A moth flew out. It looked hungry too.', 'An IOU from the last survivor.']), '#ddd'); return; }
   dropFood(randomFood(), p, c.pos.clone().setY(0.9));
 }
 
@@ -245,7 +272,7 @@ function updateFart(dt) {
   const f = fart; f.t += dt;
   player.yaw += Math.atan2(Math.sin(f.yaw - player.yaw), Math.cos(f.yaw - player.yaw)) * (1 - Math.exp(-18 * dt));
   if (!f.out && f.t >= SPIN) {
-    f.out = true; act.after = HOLD + BACK + 0.9; audio.fart(f.def.synth); game.shake(0.45);
+    f.out = true; act.after = HOLD + BACK + 0.9; audio.fart(f.def.synth); buzz(45); game.shake(0.45); game.stink(player.pos);
     f.from = player.pos.clone().setY(0.95).addScaledVector(f.dir, 0.75); gasLight.color.set(f.def.color); gasLight.position.copy(f.from).addScaledVector(f.dir, 2.5); gasLight.intensity = 22;
     for (const z of zombies.list) {
       if (!z.alive) continue; const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z, d = Math.hypot(dx, dz), a = Math.acos(Math.max(-1, Math.min(1, (dx * f.dir.x + dz * f.dir.z) / (d || 1))));
@@ -268,7 +295,7 @@ function startSuper(z) {
   const room = (s) => { for (let d = 1; d < 8; d += 0.4) if (city.isBlocked(player.pos.x + side.x * s * d, player.pos.z + side.z * s * d)) return d - 0.6; return 8; };
   const a = room(1), b = room(-1); if (b > a) side.negate();
   z.state = 'held'; z.lift = 0; z.alive = false; z.yaw = Math.atan2(-dir.x, -dir.z); z.gas = 'farti'; z.dir = dir.clone(); z.rig.pose({}, 1, 99);
-  if (!hero) { hero = makeHuman('hero'); scene.add(hero.root); } hero.root.visible = true;
+  if (!hero) { hero = makeHuman('hero'); scene.add(hero.root); } hero.root.visible = true; dressHero(); dog.root.visible = false;
   sup = { z, dir, side, dist: Math.max(2.4, Math.min(5, Math.max(a, b))), t: 0, did: {}, heroYaw: Math.atan2(dir.x, dir.z) };
 }
 function updateSuper(dt) {
@@ -278,7 +305,7 @@ function updateSuper(dt) {
   if (at('mad', 0.25)) { hud.bubble('This... is... MADNESS!', zHead, 1.25); audio.groan(1); }
   if (at('what', 1.6)) { hud.bubble('Madness?', heroHead, 1.0); audio.drum(); }
   if (at('turn', 2.5)) audio.swoosh();
-  if (at('fart', 2.85)) { audio.fart(GAS.farti.synth, 1, true); game.shake(0.8); gasLight.color.set(gold); gasLight.position.copy(player.pos).addScaledVector(s.dir, 1).setY(1.4); z.tint.set(gold); z.tintT = 1; hud.bubble('*GAAAASP*', zHead, 1.4); }
+  if (at('fart', 2.85)) { audio.fart(GAS.farti.synth, 1, true); buzz(220); game.shake(0.8); gasLight.color.set(gold); gasLight.position.copy(player.pos).addScaledVector(s.dir, 1).setY(1.4); z.tint.set(gold); z.tintT = 1; hud.bubble('*GAAAASP*', zHead, 1.4); }
   if (t > 2.85 && t < 4.2) { emitGas(player.pos.clone().setY(0.95).addScaledVector(s.dir, 0.45), s.dir, gold, Math.max(1, Math.round(90 * dt)), 5, 0.9, 0.34); gasLight.intensity = 14; shakeK = Math.max(shakeK, 0.25); }
   if (at('back', 4.55)) audio.swoosh();
   if (at('this', 4.95)) { hud.shout('THIS!', '#fff', 1.5, 0.6); audio.drum(); audio.say('This!'); game.shake(0.3); }
@@ -314,7 +341,50 @@ function updateSuper(dt) {
   else if (t < 6.2) { cam.copy(mid).addScaledVector(s.side, D * (0.62 - (t - 4.95) * 0.12)).addScaledVector(s.dir, 0.9).setY(0.85); look.copy(player.pos).setY(1.45); }
   else { const u = smooth((t - 6.6) / 1.2); cam.copy(mid).addScaledVector(s.side, D).addScaledVector(s.dir, -u * 1.6).setY(0.8 + u * 0.8); look.copy(mid).addScaledVector(s.dir, u * 5).setY(1.25 + u * 0.4); }
   cam.y += city.ground(player.pos.x, player.pos.z); camera.lookAt(look); camera.fov += ((t < 2.5 ? 48 : 58) - camera.fov) * 0.2; camera.updateProjectionMatrix();
-  if (t > 8.7) { g.mode = 'play'; sup = null; hero.root.visible = false; hands.visible = true; hud.cinema(false); audio.duck(false); player.yaw = Math.atan2(-s.dir.x, -s.dir.z); player.pitch = 0; player.iframe = 2; slow = 1; }
+  if (t > 8.7) { g.mode = 'play'; sup = null; hero.root.visible = false; hands.visible = true; hud.cinema(false); audio.duck(false); player.yaw = Math.atan2(-s.dir.x, -s.dir.z); player.pitch = 0; player.iframe = 2; slow = 1; dog.reset(player.pos, player.yaw); }
+}
+
+// ── Hats: they pop off when a zombie is gassed. Walk over one to keep it. ────
+let hatsOut = [], heroHat = null;
+function popHat(z) {
+  const h = z.hat; z.hat = null; scene.attach(h.root); h.root.scale.multiplyScalar(1.25);           // a touch bigger, so it's easy to spot
+  const vel = new THREE.Vector3((Math.random() - 0.5) * 3, 5 + Math.random() * 2, (Math.random() - 0.5) * 3); if (z.dir) vel.addScaledVector(z.dir, 1.5);
+  hatsOut.push({ g: h, vel, spin: new THREE.Vector3(Math.random() * 8 - 4, Math.random() * 6 - 3, Math.random() * 8 - 4), rest: false, t: 0, yaw: Math.random() * 6 });
+  if (hatsOut.length > 8) hatsOut.shift().g.dispose();
+}
+function updateHats(dt) {
+  for (const h of hatsOut) {
+    const o = h.g.root, gy = city.ground(o.position.x, o.position.z); h.t += dt;
+    if (h.g.spin) h.g.spin.rotation.y += dt * (h.rest ? 6 : 20);
+    if (!h.rest) {
+      h.vel.y -= 14 * dt; o.position.addScaledVector(h.vel, dt); o.rotation.x += h.spin.x * dt; o.rotation.y += h.spin.y * dt; o.rotation.z += h.spin.z * dt;
+      const p = o.position.clone(); city.resolve(p, 0.25); o.position.x = p.x; o.position.z = p.z;
+      if (o.position.y < gy + 0.05 && h.vel.y < 0) { if (h.vel.y < -3) { h.vel.y *= -0.35; h.vel.x *= 0.5; h.vel.z *= 0.5; h.spin.multiplyScalar(0.4); o.position.y = gy + 0.05; } else { h.rest = true; h.t = 0; } }
+    } else {                                                        // settle upright, then bob and turn so it says "take me"
+      o.rotation.x = THREE.MathUtils.damp(o.rotation.x, 0, 10, dt); o.rotation.z = THREE.MathUtils.damp(o.rotation.z, 0, 10, dt); h.yaw += dt * 1.2; o.rotation.y = h.yaw;
+      o.position.y = gy + 0.12 + Math.sin(h.t * 3) * 0.05;
+      if (Math.random() < dt * 3) bits.burst(o.position.clone().setY(gy + 0.4), 1, 1, ['#ffffff'], 0.05);
+    }
+  }
+}
+function collectHat(h) {
+  hatsOut = hatsOut.filter((o) => o !== h); h.g.dispose(); const id = h.g.id, name = HATS[id].name;
+  if (save.hats.includes(id)) { g.score += 100; audio.pickup(false); hud.toast(name, 'Already got one. Still very stylish. +100', '#fff', 2); return; }
+  save.hats.push(id); if (!save.hat) save.hat = id; persist(); g.hatsGot++; g.score += 250; audio.pickup(true);
+  hud.shout('NEW HAT!', '#fff', 1, 1.2, true); hud.toast(name, `${save.hats.length}/${HAT_IDS.length} on your hat rack. ${save.hat === id ? 'You will wear it for the big kick!' : 'Pick it in the pause menu to wear it for the big kick.'}`, '#fff', 3.2);
+}
+function dressHero() {
+  if (heroHat?.id === save.hat) return; heroHat?.dispose(); heroHat = null;
+  if (save.hat) { heroHat = makeHat(save.hat); heroHat.root.position.set(0, 0.66, 0.0); heroHat.root.rotation.set(-0.12, 0, 0.1); hero.J.head.add(heroHat.root); }
+}
+function renderRack() {
+  for (const el of document.querySelectorAll('.hatrack')) {
+    el.innerHTML = ''; const h = document.createElement('p'); h.className = 'rackhead'; h.textContent = `HAT RACK ${save.hats.length}/${HAT_IDS.length}`; el.append(h);
+    const sub = document.createElement('span'); sub.textContent = save.hats.length ? 'Pick one to wear for the big kick' : 'Gas a zombie in a hat, then grab the hat'; h.append(sub);
+    const chip = (label, id, on, locked) => { const b = document.createElement('button'); b.textContent = label; b.className = 'chip' + (on ? ' on' : '') + (locked ? ' locked' : ''); b.disabled = locked; if (!locked) b.onclick = (e) => { save.hat = id; persist(); renderRack(); e.target.blur(); }; el.append(b); };
+    chip('No hat', null, !save.hat, false);
+    for (const id of HAT_IDS) save.hats.includes(id) ? chip(HATS[id].name, id, save.hat === id, false) : chip('???', id, false, true);
+  }
 }
 
 // ── Flow of a run ────────────────────────────────────────────────────────────
@@ -326,21 +396,29 @@ function newDay(first) {
   hud.toast(...(first ? ['FIND FOOD. MAKE GAS.', 'If it has colour, it has gas. Follow the golden beam!'] : g.day === 2 ? ['NEW ZOMBIES', 'Joggers are fast. Nose pegs block cabbage gas.'] : g.day === 3 ? ['CHONKS ARE HERE', 'Big fellas need two toots.'] : ['RESTOCKED', 'More zombies. More snacks. More regret.']), '#fff', 4.5);
 }
 function start() {
-  zombies.clear(); radio.reset(); for (const f of foods.slice()) removeFood(f); timers = []; fart = sup = null; slow = 1; shakeK = 0; puffs.list.length = 0;
-  Object.assign(g, { mode: 'play', day: 1, score: 0, hearts: 5, hunger: 85, toots: { beans: 2, cabbage: 1, cheese: 0, prunes: 0, farti: 0 }, sel: 'beans', breakT: 0, cool: 0, combo: 0, comboT: 0, starve: 0, gassed: 0, kicks: 0, tins: 0, time: 0 });
+  zombies.clear(); radio.reset(); for (const h of hatsOut) h.g.dispose(); hatsOut = []; for (const f of foods.slice()) removeFood(f); timers = []; fart = sup = null; slow = 1; shakeK = 0; puffs.list.length = 0;
+  Object.assign(g, { mode: 'play', day: 1, score: 0, hearts: 5, hunger: 85, toots: { beans: 2, cabbage: 1, cheese: 0, prunes: 0, farti: 0 }, sel: 'beans', breakT: 0, cool: 0, combo: 0, comboT: 0, starve: 0, gassed: 0, kicks: 0, tins: 0, hatsGot: 0, dogTip: false, time: 0 });
   player.pos.set(6, 0, 14); player.yaw = 0.35; player.pitch = 0; player.iframe = 0; player.eat = 0; player.knock.set(0, 0, 0); city.flow(6, 14);
-  $('menu').classList.add('hidden'); $('over').classList.add('hidden'); $('pause').classList.add('hidden'); hud.show(true); hud.cinema(false); hands.visible = true; input.active = true; input.lock(); audio.start(); audio.duck(false);
-  newDay(true);
+  $('menu').classList.add('hidden'); $('over').classList.add('hidden'); $('pause').classList.add('hidden'); hud.show(true); hud.cinema(false); hands.visible = true; input.active = true; input.lock(); phoneScreen(); audio.start(); audio.duck(false);
+  dog.reset(player.pos, player.yaw); for (const c of containers) { c.dog = false; c.empty = false; }
+  newDay(true); renderer.setRenderTarget(null); renderer.compile(scene, mirCam);       // the day's fresh snacks, as the mirror will see them
+  later(7, () => { if (g.mode === 'play') { hud.toast(`A STRAY DOG!`, `${DOG_NAME} has decided you are their human. ${DOG_NAME} can sniff out food.`, '#fff', 4); audio.bark(); dog.say('Woof!'); } });
 }
-function pause() { if (g.mode !== 'play') return; g.mode = 'pause'; input.active = false; input.unlock(); $('pause').classList.remove('hidden'); audio.duck(true); audio.hush(); }
-function resume() { if (g.mode !== 'pause') return; g.mode = 'play'; input.active = true; $('pause').classList.add('hidden'); input.lock(); audio.duck(false); }
+function pickGas(id) { if (g.toots[id]) g.sel = id; else hud.toast('NONE LEFT', `Find more ${GAS[id].name}`, GAS[id].color, 1.2); }
+// On phones: go fullscreen and hold landscape where the browser allows it (Android; iPhones use Add to Home Screen instead)
+function phoneScreen() {
+  if (!MOBILE || document.fullscreenElement || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) return;
+  document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+}
+function pause() { if (g.mode !== 'play') return; g.mode = 'pause'; input.active = false; input.unlock(); $('pause').classList.remove('hidden'); audio.duck(true); audio.hush(); renderRack(); }
+function resume() { if (g.mode !== 'pause') return; g.mode = 'play'; input.active = true; $('pause').classList.add('hidden'); input.lock(); phoneScreen(); audio.duck(false); }
 input.onUnlock = pause;
 const RANKS = [[0, 'Rookie Tooter'], [1500, 'Apprentice Parper'], [4000, 'Captain Cabbage'], [8000, 'Baron von Bean'], [15000, 'Duchess or Duke of Dutch Ovens'], [28000, 'Grand Wizard of Wind'], [50000, 'SUPREME RULER OF FARTA']];
 function gameOver(how) {
   g.mode = 'over'; radio.stop(); input.active = false; input.unlock(); audio.over(); audio.duck(true); hud.prompt(''); fart = null;
   const rec = g.score > save.best; if (rec) save.best = g.score; save.bestDay = Math.max(save.bestDay, g.day); persist();
   $('o-title').textContent = how; $('o-why').textContent = how === 'NIBBLED' ? 'The zombies got a taste of you. They said "needs salt".' : 'Your tummy finally went quiet. Too quiet.';
-  $('o-rank').textContent = RANKS.filter((r) => g.score >= r[0]).pop()[1]; $('o-score').textContent = g.score.toLocaleString('en-US'); $('o-stats').textContent = `Day ${g.day} · ${g.gassed} zombies gassed · ${g.kicks} kicked · ${rec ? 'NEW BEST!' : 'best ' + save.best.toLocaleString('en-US')}`;
+  $('o-rank').textContent = RANKS.filter((r) => g.score >= r[0]).pop()[1]; $('o-score').textContent = g.score.toLocaleString('en-US'); $('o-stats').textContent = `Day ${g.day} · ${g.gassed} zombies gassed · ${g.kicks} kicked · ${save.hats.length}/${HAT_IDS.length} hats · ${rec ? 'NEW BEST!' : 'best ' + save.best.toLocaleString('en-US')}`;
   setTimeout(() => { $('over').classList.remove('hidden'); $('menu-best').textContent = save.best.toLocaleString('en-US'); }, 900);
 }
 const cycle = (d) => { const have = GAS_IDS.filter((k) => g.toots[k] > 0); if (!have.length) return; let i = have.indexOf(g.sel); i = i < 0 ? 0 : (i + d + have.length) % have.length; g.sel = have[i]; };
@@ -351,7 +429,7 @@ function updatePlay(dt) {
   if (input.pressed('Escape') || input.pressed('KeyP')) { pause(); return; }
   // look + move
   const l = input.look(), w = input.wheel(); player.yaw -= l.dx * 0.0022; player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - l.dy * 0.0022)); if (w) cycle(Math.sign(w)); if (input.pressed('Next')) cycle(1);
-  GAS_IDS.forEach((id, i) => { if (input.pressed('Digit' + (i + 1))) { if (g.toots[id]) g.sel = id; else hud.toast('NONE LEFT', `Find more ${GAS[id].name}`, GAS[id].color, 1.2); } });
+  GAS_IDS.forEach((id, i) => { if (input.pressed('Digit' + (i + 1))) pickGas(id); });
   const a = input.axis(), run = input.run() && a.y > 0, sp = (run ? 6.4 : 4.1) * (fart ? 0.45 : 1), c = Math.cos(player.yaw), s = Math.sin(player.yaw);
   player.pos.x += ((a.x * c - a.y * s) * sp + player.knock.x) * dt; player.pos.z += ((-a.x * s - a.y * c) * sp + player.knock.z) * dt; player.knock.multiplyScalar(Math.exp(-6 * dt)); city.resolve(player.pos, 0.4);
   const mv = Math.hypot(a.x, a.y); player.bob += dt * mv * (run ? 12 : 8.5);
@@ -366,6 +444,7 @@ function updatePlay(dt) {
   const K = input.isTouch ? 'EAT' : 'E';
   if (use) hud.prompt(use.id ? `[${K}]  Eat ${info(use.id).name}` : `[${K}]  Search the ${use.name}`); else if (z && g.toots[g.sel] && !fart) hud.prompt(input.isTouch ? 'FART!' : g.sel === 'farti' ? '[CLICK]  UNLEASH FARTA' : '[CLICK]  TURN AND TOOT', true); else hud.prompt('');
   if (input.pressed('Use') && use && !fart) (use.id ? eat : openContainer)(use);
+  for (const h of hatsOut) if (h.rest && h.t > 0.5 && Math.hypot(h.g.root.position.x - player.pos.x, h.g.root.position.z - player.pos.z) < 1.4) collectHat(h);
   if (input.pressed('Fart') || (save.auto && z && g.sel !== 'farti' && g.toots[g.sel] && z.pos.distanceTo(player.pos) < 4.5)) tryFart();
   if (fart) updateFart(dt);
 }
@@ -391,7 +470,7 @@ function update(raw) {
   if (g.mode === 'play') updatePlay(raw); if (g.mode === 'super') updateSuper(sup && sup.t > 6.42 ? raw * Math.max(slow, 0.6) : raw);
   if (g.mode === 'play' || g.mode === 'over') zombies.update(dt);
   else if (g.mode === 'super') { const v = zombies.list; for (const z of v) if (z.state === 'held' || !z.alive) { const real = z.state !== 'held'; if (real) { z.t += dt; zombies[z.state](z, dt); } z.tintK += (z.tintT * 0.5 - z.tintK) * Math.min(1, dt * 5); z.rig.tint(z.tint, z.tintK); zombies.place(z); z.rig.root.position.y += z.lift || 0; } zombies.list = v.filter((z) => { if (z.gone) z.rig.dispose(); return !z.gone; }); }
-  radio.update(raw); updateCamera(raw); camera.updateMatrixWorld(); updateBlobs();
+  radio.update(raw); if (g.mode === 'play') dog.update(dt, containers); updateHats(dt); updateCamera(raw); camera.updateMatrixWorld(); updateBlobs();
   for (const f of foods) { f.t += dt; f.gr.visible = g.mode !== 'super' || f.pos.distanceTo(player.pos) > 7;   // keep snacks out of the kick shot
     const u = Math.min(1, f.t / 0.5); if (f.from) f.gr.position.lerpVectors(f.from, f.pos, u); else f.gr.position.copy(f.pos); const gy = city.ground(f.pos.x, f.pos.z); f.gr.position.y = gy + (f.from ? Math.sin(u * Math.PI) * 0.9 + 0.8 * (1 - u) : 0); f.m.position.y = 0.5 + Math.sin(f.t * 2.5) * 0.07; f.m.rotation.y = f.t * 1.3; f.halo.position.y = 0.04; f.halo.scale.setScalar(1 + Math.sin(f.t * 4) * 0.12); }
   for (const c of containers) { c.k += ((c.isOpen ? 1 : 0) - c.k) * Math.min(1, dt * 9); c.lid.rotation[c.axis] = c.k * c.open; if (c.q.visible) { const d = c.pos.distanceTo(player.pos); c.q.material.opacity = Math.max(0, Math.min(1, (24 - d) / 8)); c.q.position.y += Math.sin(performance.now() / 300 + c.pos.x) * 0.0015; } }
@@ -419,18 +498,29 @@ function render() {
 for (const id of GAS_IDS) { const d = document.createElement('div'); d.className = 'food'; d.style.setProperty('--g', GAS[id].color); const b = document.createElement('b'), s = document.createElement('span'); b.textContent = GAS[id].name; s.textContent = GAS[id].blurb; d.append(b, s); $('foods').append(d); }
 { const t = SAFE.tin, d = document.createElement('div'); d.className = 'food'; d.style.setProperty('--g', t.color); const b = document.createElement('b'), s = document.createElement('span'); b.textContent = t.name; s.textContent = t.blurb; d.append(b, s); $('foods').append(d); }
 for (const [id, k] of [['opt-spin', 'spin'], ['opt-mirror', 'mirror'], ['opt-auto', 'auto']]) { $(id).checked = save[k]; $(id).onchange = (e) => { save[k] = e.target.checked; persist(); e.target.blur(); }; }
-$('menu-best').textContent = save.best.toLocaleString('en-US'); $('start').onclick = start; $('again').onclick = start; $('resume').onclick = resume; $('quit').onclick = () => location.reload();
-addEventListener('keydown', (e) => { if (e.code === 'KeyM') hud.toast(audio.toggleMute() ? 'MUTED' : 'SOUND ON', '', '#fff', 1); });
+renderRack(); $('menu-best').textContent = save.best.toLocaleString('en-US'); $('start').onclick = start; $('again').onclick = start; $('resume').onclick = resume; $('quit').onclick = () => location.reload();
+const mute = () => { const m = audio.toggleMute(); $('mute').textContent = m ? 'Sound: off' : 'Sound: on'; return m; };
+addEventListener('keydown', (e) => { if (e.code === 'KeyM') hud.toast(mute() ? 'MUTED' : 'SOUND ON', '', '#fff', 1); });
+$('mute').onclick = mute;
+$('slots').addEventListener('pointerdown', (e) => { const el = e.target.closest('.slot'); if (el && g.mode === 'play') { e.preventDefault(); pickGas(GAS_IDS[[...el.parentNode.children].indexOf(el)]); } });
+matchMedia('(orientation: portrait) and (max-width: 600px)').addEventListener?.('change', (e) => { if (e.matches && MOBILE) pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 if (input.isTouch) document.body.classList.add('is-touch');
 
 let last = performance.now();
-function frame(now) { requestAnimationFrame(frame); const dt = (now - last) / 1000; last = now; input.begin(); if (g.mode === 'pause' && (input.pressed('Escape') || input.pressed('KeyP'))) resume(); else update(dt); render(); input.end(); }
-resize(); restock(); update(0.016); render(); $('loading').classList.add('hidden'); requestAnimationFrame(frame);
+function frame(now) { requestAnimationFrame(frame); const dt = (now - last) / 1000; last = now; input.begin(); tuneRes(dt); if (g.mode === 'pause' && (input.pressed('Escape') || input.pressed('KeyP'))) resume(); else update(dt); render(); input.end(); }
+dog.reset(player.pos, 0.35); dog.update(0.5, []); resize(); restock(); update(0.016); render();
+// Build the mirror's shaders now. It draws straight to the screen, which needs its own set, and building
+// them mid-game froze phones for a second or two on the very first fart.
+// Gas rings and debris only appear mid-fart too, so draw them once behind the loading screen.
+{ const keep = new THREE.Mesh(rings.geo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); keep.position.y = -40; scene.add(keep);   // stays, so its shader does too
+  bits.mesh.count = 1; composer.render();
+  const ink = grade.uniforms.ink.value; hemi.color.copy(ink); sun.color.copy(ink); renderer.setRenderTarget(null); renderer.compile(scene, mirCam); hemi.color.set(0xffffff); sun.color.set(0xffffff);
+  bits.mesh.count = 0; } $('loading').classList.add('hidden'); requestAnimationFrame(frame);
 
 // Console / test handle:  farta.give('farti'), farta.spawn('chonk'), farta.g.hearts = 5
 window.farta = {
-  g, player, zombies, city, foods: () => foods, containers, camera, scene, start, tryFart, eat, openContainer, mystery, radio, dropFood, update, render, input, renderer, save: () => save, PITCH,
+  g, player, zombies, city, foods: () => foods, containers, camera, scene, start, tryFart, eat, openContainer, mystery, radio, dropFood, dog, hats: () => hatsOut, popHat, makeHat, update, render, input, renderer, save: () => save, PITCH,
   get fart() { return fart; }, get sup() { return sup; },
   give: (id, n = 1) => { g.toots[id] += n; g.sel = id; },
   spawn: (kind, dist = 4) => { const f = fwd(player.yaw), z = zombies.spawn(g.day, player.pos.clone().addScaledVector(f, dist), kind); z.t = 1.3; return z; },
