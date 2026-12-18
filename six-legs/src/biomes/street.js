@@ -283,6 +283,8 @@ export function buildStreet(ctx) {
     sun, sunDir: moonDir, exposure: 1.0, envIntensity: 0.2,
     bloom: { strength: 0.75, radius: 0.6, threshold: 0.72 },
     rain: true,
+    rival: { type: 'toxic', p: V(-172, 30, -40) },
+    home: { p: V(150, 30, -100) },
     zones: [{ p: V(-4, 0, 74), r: 24, tag: 'sticky', label: 'STICKY SODA' }, { p: V(70, 0, 130), r: 46, tag: 'water', label: 'SPLASHING' }],
     update,
   };

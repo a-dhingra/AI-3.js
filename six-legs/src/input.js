@@ -5,6 +5,7 @@
 //   input.axis()          → { x, y } in [-1, 1]  (x = right, y = forward)
 //   input.held(code)      → key/button currently down
 //   input.pressed(code)   → pressed since last endFrame()
+//   input.presses(code)   → how many times (mashing survives low frame rates)
 //   input.look()          → { dx, dy } pixels of look since last call
 //   input.zoom()          → wheel delta since last call
 // ─────────────────────────────────────────────────────────────────────────────
@@ -13,6 +14,8 @@ const PREVENT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRig
 export function createInput(canvas) {
   const held = new Set();
   const pressed = new Set();
+  const counts = new Map();
+  const press = (code) => { pressed.add(code); counts.set(code, (counts.get(code) || 0) + 1); };
   let lookX = 0, lookY = 0, wheel = 0;
   const joy = { x: 0, y: 0 };
   let locked = false;
@@ -20,7 +23,7 @@ export function createInput(canvas) {
   addEventListener('keydown', (e) => {
     if (PREVENT.has(e.code)) e.preventDefault();
     if (e.repeat) return;
-    held.add(e.code); pressed.add(e.code);
+    held.add(e.code); press(e.code);
   });
   addEventListener('keyup', (e) => held.delete(e.code));
   addEventListener('blur', () => held.clear());
@@ -29,7 +32,7 @@ export function createInput(canvas) {
   let dragging = false;
   canvas.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    if (input.wantLock && !locked) canvas.requestPointerLock?.();
+    if (input.wantLock && !locked) canvas.requestPointerLock?.()?.catch?.(() => {});
     dragging = true;
   });
   addEventListener('mouseup', () => { dragging = false; });
@@ -78,7 +81,7 @@ export function createInput(canvas) {
       e.preventDefault();
       if (toggle) { if (held.has(code)) { held.delete(code); el.classList.remove('on'); } else { held.add(code); el.classList.add('on'); } }
       else { held.add(code); }
-      pressed.add(code);
+      press(code);
     });
     if (!toggle) {
       const up = () => held.delete(code);
@@ -86,16 +89,21 @@ export function createInput(canvas) {
     }
   };
   btn('t-jump', 'Space'); btn('t-sniff', 'KeyQ'); btn('t-sprint', 'ShiftLeft', true);
+  btn('t-bite', 'KeyE'); btn('t-power', 'KeyF');
 
   // ── Gamepad ──────────────────────────────────────────────────────────────
   const gpPrev = [];
+  const gpHeld = new Set();
   function pollPad() {
     const gp = navigator.getGamepads?.()[0];
+    gpHeld.clear();
     if (!gp) return null;
-    const map = { 0: 'Space', 2: 'KeyQ', 3: 'KeyP', 9: 'Escape' };
+    // A jump · B bite · X sniff · Y photo · RB / LB power · Start pause
+    const map = { 0: 'Space', 1: 'KeyE', 2: 'KeyQ', 3: 'KeyP', 4: 'KeyF', 5: 'KeyF', 9: 'Escape' };
     for (const [i, code] of Object.entries(map)) {
       const down = gp.buttons[i]?.pressed;
-      if (down && !gpPrev[i]) pressed.add(code);
+      if (down && !gpPrev[i]) press(code);
+      if (down) gpHeld.add(code);
       gpPrev[i] = down;
     }
     const dz = (v) => (Math.abs(v) < 0.15 ? 0 : v);
@@ -122,8 +130,9 @@ export function createInput(canvas) {
       if (l > 1) { x /= l; y /= l; }
       return { x, y };
     },
-    held: (c) => held.has(c),
+    held: (c) => held.has(c) || gpHeld.has(c),
     pressed: (c) => pressed.has(c),
+    presses: (c) => counts.get(c) || 0,
     sprint() { return held.has('ShiftLeft') || held.has('ShiftRight') || !!this.pad?.sprint; },
     look() {
       let dx = lookX, dy = lookY;
@@ -134,7 +143,7 @@ export function createInput(canvas) {
     },
     zoom() { const w = wheel; wheel = 0; return w; },
     beginFrame() { this.pad = pollPad(); },
-    endFrame() { pressed.clear(); },
+    endFrame() { pressed.clear(); counts.clear(); },
   };
   return input;
 }

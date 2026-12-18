@@ -8,6 +8,12 @@
 //   pigeon – a pecking pigeon (street)
 //   car    – a tyre rolls down the lane the ant is standing in (street road)
 // Move away or get under cover. Chill mode turns all of this off.
+//
+// update() returns an event or null:
+//   { kill: 'SQUISHED' }  stomps and cars are instant
+//   { hurt: 'PECKED' }    pigeon pecks cost a heart
+//   { grab: true }        the bird grabs you and carries you off (main.js runs
+//                         the struggle; carry()/release() pose the bird)
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { makeRing } from './effects.js';
@@ -106,19 +112,20 @@ export class Hazards {
     }
   }
 
-  // Returns a death reason string or null.
-  update(dt, ant, world, enabled, view = null) {
-    let dead = null;
-    if (this.cfg.car) dead = this.updateCar(dt, ant, enabled) || dead;
-    if (!this.striker) return dead;
+  // o: { enabled: new strikes allowed, ghost: strikers can't see you, safe: impacts can't hurt you, view }
+  update(dt, ant, world, o = {}) {
+    const enabled = !!o.enabled, view = o.view || null;
+    let ev = null;
+    if (this.cfg.car) { const r = this.updateCar(dt, ant, enabled && !o.safe); if (r && !o.safe) ev = { kill: r }; }
+    if (!this.striker) return ev;
     const t = this.cfg.type;
 
     if (this.state === 'idle') {
       this.striker.visible = false; this.ring.visible = false; this.shadow.visible = false;
-      if (!enabled) return dead;
+      if (!enabled) return ev;
       this.timer -= dt;
       if (this.timer <= 0) {
-        if (this.canTarget(ant, world)) {
+        if (!o.ghost && this.canTarget(ant, world)) {
           this.state = 'tele'; this.t = 0;
           this.T = this.cfg.tele ?? 2.0;
           this.R = this.cfg.radius ?? 10;
@@ -149,9 +156,11 @@ export class Hazards {
         // impact!
         const dx = ant.pos.x - this.target.x, dz = ant.pos.z - this.target.z;
         const dy = Math.abs(ant.pos.y - this.target.y);
-        if (Math.hypot(dx, dz) < this.R && dy < 6 && ant.grounded !== null) dead = this.cfg.death || 'SQUISHED';
+        const hit = Math.hypot(dx, dz) < this.R && dy < 6 && !o.safe;
         this.state = 'after'; this.t = 0;
+        if (hit) ev = t === 'bird' ? { grab: true } : t === 'pigeon' ? { hurt: this.cfg.death || 'PECKED' } : { kill: this.cfg.death || 'SQUISHED' };
         this.ring.visible = false;
+        if (ev?.grab) { this.state = 'carry'; this.shadow.visible = false; }
         if (t === 'stomp') { this.sfx.stomp(); this.hud.shake(1); this.hud.dust?.(this.target, this.R); }
         else this.sfx.screech();
         this.hud.warn(null);
@@ -162,8 +171,54 @@ export class Hazards {
       this.shadow.material.opacity = 0.65 * (1 - k);
       this.poseStriker(1 + k);
       if (k >= 1) { this.state = 'idle'; this.timer = (this.cfg.every ?? 22) * (0.7 + Math.random() * 0.6); }
+    } else if (this.state === 'carry') {
+      this.flap(1.6);
+    } else if (this.state === 'leave') {
+      // fly off up and away from wherever it is
+      this.t += dt;
+      const s = this.striker;
+      s.position.addScaledVector(this.leaveDir, dt * 160);
+      s.position.y += dt * 120;
+      s.lookAt(s.position.clone().add(this.leaveDir).add(new THREE.Vector3(0, 0.6, 0)));
+      this.flap(1.3);
+      this.shadow.material.opacity *= 0.9;
+      if (this.t > 2.2) { this.state = 'idle'; this.timer = (this.cfg.every ?? 22) * (0.8 + Math.random() * 0.5); }
     }
-    return dead;
+    return ev;
+  }
+
+  flap(speed = 1) {
+    const flap = Math.sin(performance.now() / (60 / speed));
+    this.striker.children.forEach((c) => { if (c.userData.side) c.rotation.z = flap * 0.5 * c.userData.side; });
+  }
+
+  // The bird has you: hover just above the ant, talons first, flying along dir.
+  carry(antPos, dir) {
+    this.state = 'carry';
+    this.ring.visible = false; this.shadow.visible = false;
+    const s = this.striker;
+    s.visible = true;
+    s.position.copy(antPos).add(new THREE.Vector3(0, 10.5, 0)).addScaledVector(dir, -2);
+    s.lookAt(s.position.x + dir.x * 10, s.position.y + 1.5, s.position.z + dir.z * 10);
+  }
+
+  // Let go (you escaped, or it dropped you in the nest) and fly away.
+  release() {
+    if (this.state !== 'carry') return;
+    this.state = 'leave'; this.t = 0;
+    this.leaveDir = new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize();
+    this.hud.warn(null);
+  }
+
+  // INFERNO: a diving bird bails out. Returns true if there was one to scare.
+  scare() {
+    if (this.cfg.type !== 'bird' || this.state !== 'tele') return false;
+    this.state = 'leave'; this.t = 0;
+    this.leaveDir = this.fwd ? this.fwd.clone().negate() : new THREE.Vector3(1, 0, 0);
+    this.ring.visible = false;
+    this.hud.warn(null);
+    this.sfx.screech();
+    return true;
   }
 
   canTarget(ant, world) {

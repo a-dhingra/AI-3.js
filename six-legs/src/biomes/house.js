@@ -308,6 +308,16 @@ export function buildHouse(ctx) {
   led.position.y = 4.6; roomba.add(led);
   const btn = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 1, 24), new THREE.MeshStandardMaterial({ color: '#c6ff3d', emissive: '#c6ff3d', emissiveIntensity: 1.2 }));
   btn.position.set(0, 4.9, 14); roomba.add(btn);
+  // the secret: a glowing yellow circle on top. Ride in it → THE DUST BIN.
+  const secretR = 7;
+  const yellow = (o) => new THREE.MeshBasicMaterial({ color: '#ffe23a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, ...o });
+  const sDisc = new THREE.Mesh(new THREE.CircleGeometry(secretR, 40).rotateX(-Math.PI / 2), yellow({ opacity: 0.22 }));
+  sDisc.position.y = 5.05; roomba.add(sDisc);
+  const sRing = new THREE.Mesh(new THREE.RingGeometry(secretR - 0.7, secretR, 48).rotateX(-Math.PI / 2), yellow({ opacity: 0.9 }));
+  sRing.position.y = 5.1; roomba.add(sRing);
+  const sArc = new THREE.Mesh(new THREE.RingGeometry(secretR - 2.2, secretR - 1.3, 32, 1, 0, Math.PI * 0.7).rotateX(-Math.PI / 2), yellow({ opacity: 0.85 }));
+  sArc.position.y = 5.15; roomba.add(sArc);
+  const sArc2 = sArc.clone(); sArc2.rotation.y = Math.PI; roomba.add(sArc2);
   scene.add(roomba);
   const rprim = world.cyl(V(0, 4.8, 160), 34, 9, null, 2);
   rprim.dynamic = true;
@@ -321,7 +331,7 @@ export function buildHouse(ctx) {
     { id: 'under', emoji: '🕳️', title: 'THE UNDERWORLD', text: 'Under the sofa: a coin, a hair tie, popcorn kernels, dust bunnies. Pure lore.', p: V(-50, 1, -178), r: 30 },
     { id: 'earbud', emoji: '🎧', title: 'LOST EARBUD', text: 'Still glowing. Still playing music, faintly. It\'s a banger, actually.', p: V(77, 3, 96), r: 10 },
     { id: 'dog', emoji: '🐕', title: 'MOUNT FLUFFY', text: 'A sleeping volcano of fur. It is breathing. Do NOT wake it up.', p: V(150, 38, -60), r: 16 },
-    { id: 'roomba', emoji: '🤖', title: 'ROBO-VAC', text: 'Free rides around the room. The driver has no license and no plan.', p: V(0, 0, 0), r: 22, getPos: (o) => o.set(rs.x, 10, rs.z) },
+    { id: 'roomba', emoji: '🤖', title: 'ROBO-VAC', text: 'Free rides around the room. The driver has no license and no plan. Also… why is there a glowing yellow circle on top? Stand in it. 👀', p: V(0, 0, 0), r: 22, getPos: (o) => o.set(rs.x, 10, rs.z) },
     { id: 'brick', emoji: '🧱', title: 'THE BRICK', text: 'Humans scream when they step on these. You\'re standing on it like it\'s nothing. Iconic.', p: V(-80, 9, 74), r: 12 },
     { id: 'mug', emoji: '☕', title: 'MUG OF DOOM', text: 'Hot bean water. The steam is a free sauna. Do not go in. (Seriously, don\'t.)', p: V(-30, 83, 32), r: 11 },
     { id: 'controller', emoji: '🎮', title: 'THE CONTROLLER', text: 'Someone rage-quit. Each button is the size of your whole house.', p: V(-50, 8, -20), r: 14 },
@@ -353,6 +363,9 @@ export function buildHouse(ctx) {
     world.moveTo(rprim, rs.x, 4.8, rs.z, rs.yaw);
     roomba.position.set(rs.x, 4.8, rs.z); roomba.rotation.y = rs.yaw;
     led.material.color.setHSL((t * 0.15) % 1, 1, 0.6);
+    sArc.rotation.y = t * 2.4; sArc2.rotation.y = t * 2.4 + Math.PI;
+    sDisc.material.opacity = 0.16 + Math.sin(t * 4) * 0.08;
+    if (Math.random() < dt * 6) fx.burst(V(rs.x + (Math.random() - 0.5) * 8, 10, rs.z + (Math.random() - 0.5) * 8), 1, { color: '#ffe23a', speed: 0.8, life: 1.4, size: 0.5, gravity: 2.5, spread: 0.3 });
     // dog breathes
     dogBody.mesh.scale.set(26, 20 + Math.sin(t * 1.4) * 0.9, 48);
     // steam
@@ -363,7 +376,11 @@ export function buildHouse(ctx) {
   return {
     name: 'THE FLOOR', accent: '#ffb02e', crumbLabel: 'crumbs', crumbColor: '#ffcf6b',
     bounds: { minX: -222, maxX: 222, minZ: -222, maxZ: 222 },
-    spawns: { default: { p: V(0, 1, 160), f: V(0, 0, -1) }, street: { p: V(60, 1, 184), f: V(0, 0, -1) }, tree: { p: V(184, 1, -150), f: V(-1, 0, 0) } },
+    spawns: { default: { p: V(0, 1, 160), f: V(0, 0, -1) }, street: { p: V(60, 1, 184), f: V(0, 0, -1) }, tree: { p: V(184, 1, -150), f: V(-1, 0, 0) }, dustbin: { p: V(10, 3, 84), f: V(0, 0, -1) } },
+    // ride the roomba's yellow circle → the secret room
+    secret: { to: 'dustbin', label: 'THE DUST BIN', prim: rprim, r: secretR - 0.5, getPos: (o) => o.set(rs.x, 9.3, rs.z) },
+    rival: { type: 'gold', p: V(-172, 0, 20) },
+    home: { p: V(172, 0, 58) },
     discoveries, gateways,
     crumbs: { count: 46, top: 380, extra: [V(-40, 90, -190), V(-214, 125, 40), V(150, 40, -40), V(0, 397, 40), V(-190, 245, -190), V(53, 86, -175)] },
     hazard: { type: 'stomp', tele: 2.1, radius: 13, every: 24, maxY: 3, coverHeight: 300, warn: '👣 STOMP INCOMING!', death: 'SQUISHED' },

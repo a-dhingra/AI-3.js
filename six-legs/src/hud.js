@@ -1,4 +1,5 @@
-// DOM HUD: stats, compass, discovery cards, toasts, warnings, gateway ring.
+// DOM HUD: stats, compass, discovery cards, toasts, warnings, gateway ring,
+// hearts, carried food, power ring, struggle meter, hurt flash.
 const $ = (id) => document.getElementById(id);
 
 export function createHud() {
@@ -7,7 +8,13 @@ export function createHud() {
     strip: $('compass-strip'), card: $('card'), cardKicker: $('card-kicker'), cardCount: $('card-count'), cardEmoji: $('card-emoji'),
     cardTitle: $('card-title'), cardText: $('card-text'), toast: $('toast'), warn: $('warn'), gate: $('gate'), gateRing: $('gate-ring'),
     gateLabel: $('gate-label'), hint: $('hint'), surface: $('surface'),
+    hearts: $('hearts'), carry: $('st-carry'), carryStat: $('carry-stat'),
+    power: $('power'), powerRing: $('power-ring'), powerIco: $('power-ico'), powerName: $('power-name'), powerCd: $('power-cd'),
+    charge: $('charge'), chargeFill: $('charge-fill'), inferno: $('inferno-cd'), bite: $('bite-chip'),
+    struggle: $('struggle'), struggleTitle: $('struggle-title'), struggleFill: $('struggle-fill'), struggleTime: $('struggle-time'),
+    hurt: $('hurt'),
   };
+  let lastHearts = '', lastCarry = '', lastPower = '';
   let cardTimer = 0, toastTimer = 0;
   const cardQueue = [];
   const toastQueue = [];
@@ -31,8 +38,10 @@ export function createHud() {
       cardQueue.push({ kicker, emoji, title, text, count });
       if (cardTimer <= 0) nextCard();
     },
-    toast(msg, dur = 4) {
-      toastQueue.push({ msg, dur });
+    // urgent: jump the queue and cut the current toast short (live feedback beats tips)
+    toast(msg, dur = 4, urgent = false) {
+      if (urgent) { toastQueue.unshift({ msg, dur }); if (toastTimer > 0.25) toastTimer = 0.25; }
+      else toastQueue.push({ msg, dur });
       if (toastTimer <= 0) nextToast();
     },
     warn(msg) {
@@ -46,6 +55,54 @@ export function createHud() {
       el.gateRing.style.strokeDashoffset = String(276.5 * (1 - progress));
     },
     surface(text) { el.surface.textContent = text || ''; },
+
+    hearts(n, max, invuln = false) {
+      const k = `${n}/${max}/${invuln}`;
+      if (k === lastHearts) return;
+      const lost = lastHearts && n < +lastHearts.split('/')[0];
+      lastHearts = k;
+      let h = '';
+      for (let i = 0; i < max; i++) h += `<i class="${i < n ? 'on' : 'off'}">${i < n ? '❤' : '♡'}</i>`;
+      el.hearts.innerHTML = h;
+      el.hearts.classList.toggle('blink', invuln);
+      if (lost) bump(el.hearts);
+    },
+    carry(n, cap) {
+      const k = `${n}/${cap}`;
+      if (k === lastCarry) return;
+      const more = lastCarry && n > +lastCarry.split('/')[0];
+      lastCarry = k;
+      el.carry.textContent = k;
+      el.carryStat.classList.toggle('full', n >= cap);
+      el.carryStat.classList.toggle('has', n > 0);
+      if (more) bump(el.carryStat);
+    },
+    // o: { icon, name, frac (cooldown 0..1), cd, active (s), charge 0..1, inferno (cd s or null), bite (0..1) }
+    power(o) {
+      const k = `${o.icon}|${o.name}|${o.frac.toFixed(2)}|${Math.ceil(o.cd)}|${o.active.toFixed(1)}|${o.charge.toFixed(2)}|${o.inferno === null ? '-' : Math.ceil(o.inferno)}|${o.bite.toFixed(1)}`;
+      if (k === lastPower) return;
+      lastPower = k;
+      el.powerIco.textContent = o.icon;
+      el.powerName.textContent = o.name;
+      el.powerRing.style.strokeDashoffset = String(276.5 * o.frac);
+      el.power.classList.toggle('ready', o.frac <= 0);
+      el.power.classList.toggle('active', o.active > 0);
+      el.powerCd.textContent = o.active > 0 ? `${o.active.toFixed(1)}s` : o.cd > 0 ? `${Math.ceil(o.cd)}` : 'F';
+      el.charge.classList.toggle('hidden', !(o.charge > 0));
+      el.chargeFill.style.width = `${(o.charge * 100).toFixed(0)}%`;
+      el.inferno.classList.toggle('hidden', o.inferno === null);
+      el.inferno.textContent = o.inferno ? `☄️ ${Math.ceil(o.inferno)}s` : '☄️ hold F';
+      el.bite.classList.toggle('cool', o.bite > 0);
+    },
+    // o: { title, meter 0..1, time 0..1 (left) } or null
+    struggle(o) {
+      if (!o) { el.struggle.classList.add('hidden'); return; }
+      el.struggle.classList.remove('hidden');
+      el.struggleTitle.textContent = o.title;
+      el.struggleFill.style.width = `${(o.meter * 100).toFixed(1)}%`;
+      el.struggleTime.style.width = `${(o.time * 100).toFixed(1)}%`;
+    },
+    hurtFlash() { el.hurt.classList.remove('on'); void el.hurt.offsetWidth; el.hurt.classList.add('on'); },
 
     // heading: radians clockwise from north (-Z). markers: [{bearing, cls, html}]
     compass(heading, markers) {
@@ -96,7 +153,7 @@ export function createHud() {
     },
     clearMessages() {
       cardQueue.length = 0; toastQueue.length = 0; cardTimer = 0; toastTimer = 0;
-      el.card.classList.add('hidden'); el.toast.classList.remove('on'); hud.warn(null); hud.gate(null);
+      el.card.classList.add('hidden'); el.toast.classList.remove('on'); hud.warn(null); hud.gate(null); hud.struggle(null);
     },
     shake: () => {}, dust: () => {},
   };

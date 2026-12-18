@@ -199,7 +199,7 @@ export function buildTree(ctx) {
   }
   for (const s of [-1, 1]) { const ey = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 8), new THREE.MeshBasicMaterial({ color: '#fff' })); ey.position.set(s * 1.3, 1.2, 2); catSeg[0].add(ey); }
 
-  // ── Spider web + spider ─────────────────────────────────────────────────
+  // ── Spider web (the spider itself is alive: see spider.js) ──────────────
   const webC = V(14, 170, -26), webN = V(1, 0, 0.35).normalize();
   const webPts = [];
   const wu = V(0, 1, 0), wv = new THREE.Vector3().crossVectors(webN, wu).normalize();
@@ -208,18 +208,6 @@ export function buildTree(ctx) {
   for (let k = 0; k < 120; k++) { const a0 = (k / 16) * Math.PI * 2, a1 = ((k + 1) / 16) * Math.PI * 2; const r0 = 2 + k * 0.17, r1 = 2 + (k + 1) * 0.17; webPts.push(wp(r0, a0), wp(r1, a1)); }
   const web = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(webPts), new THREE.LineBasicMaterial({ color: '#fff6e0', transparent: true, opacity: 0.75 }));
   scene.add(web);
-  const spider = new THREE.Group();
-  const spm = new THREE.MeshStandardMaterial({ color: '#1b1420', roughness: 0.4 });
-  const sb = new THREE.Mesh(new THREE.SphereGeometry(2.6, 16, 12), spm); sb.scale.set(1, 1, 1.3); spider.add(sb);
-  const sh = new THREE.Mesh(new THREE.SphereGeometry(1.5, 12, 10), spm); sh.position.set(0, 0, 3.2); spider.add(sh);
-  for (let i = 0; i < 8; i++) {
-    const s = i < 4 ? -1 : 1, k = i % 4;
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.15, 7, 5), spm);
-    leg.position.set(s * 3.5, 1.2, 1.6 - k * 1.4); leg.rotation.set(0.2 * (k - 1.5), 0, s * 1.0); spider.add(leg);
-  }
-  for (const s of [-1, 1]) { const ey = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 8), new THREE.MeshBasicMaterial({ color: '#ff3b3b' })); ey.position.set(s * 0.6, 0.6, 4.4); spider.add(ey); }
-  spider.position.copy(webC).addScaledVector(webN, 0.5); spider.lookAt(spider.position.clone().add(webN)); spider.rotateX(-Math.PI / 2);
-  scene.add(spider);
 
   // ── Nest on b4 ──────────────────────────────────────────────────────────
   const nestP = topOf(b4, 0.62, 3);
@@ -307,6 +295,9 @@ export function buildTree(ctx) {
   const door = new THREE.Mesh(new THREE.PlaneGeometry(110, 230), new THREE.MeshBasicMaterial({ color: '#ffd9a0' }));
   door.position.set(-241.5, 146, -20); door.rotation.y = Math.PI / 2; scene.add(door);
 
+  // ── Colonies ────────────────────────────────────────────────────────────
+  const rivalP = V(-120, 0, 135), homeP = V(112, 0, 150);
+
   // ── Grass jungle (instanced, swaying) ───────────────────────────────────
   const bladeGeo = new THREE.PlaneGeometry(2.4, 1, 1, 4).translate(0, 0.5, 0);
   { const p = bladeGeo.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) * (1 - y * 0.92)); } }
@@ -327,6 +318,7 @@ export function buildTree(ctx) {
     const d = Math.hypot(x, z);
     if (d < 95 || x < -195 || Math.hypot(x - 60, z - 200) < 30) continue;
     if (Math.hypot(x - 60, z - 120) < 22) continue; // spawn clearing
+    if (Math.hypot(x - rivalP.x, z - rivalP.z) < 34 || Math.hypot(x - homeP.x, z - homeP.z) < 40) continue; // colony clearings
     const h = 22 + R() * 40;
     e.set((R() - 0.5) * 0.4, R() * Math.PI * 2, (R() - 0.5) * 0.4);
     q.setFromEuler(e);
@@ -352,7 +344,7 @@ export function buildTree(ctx) {
     { id: 'aphids', emoji: '🐛', title: 'APHID RANCH', text: 'Ants farm these for sugary honeydew. Yes, really. You\'re a farmer now. Yeehaw.', p: topOf(b1, 0.42, 1), r: 14 },
     { id: 'chonk', emoji: '🐛', title: 'THE CHONK', text: 'Eats leaves 24/7. Will become a butterfly. Biggest main-character arc in the yard.', p: V(), r: 13, getPos: (o) => o.copy(catPos) },
     { id: 'ladybug', emoji: '🐞', title: 'LADYBUG', text: 'Polka dots. Zero thoughts. Vibes: immaculate.', p: pads[2].clone(), r: 13 },
-    { id: 'web', emoji: '🕸️', title: 'THE WEB', text: 'Sticky. Shiny. Owned by someone with eight legs and no chill. Keep moving!', p: webC.clone(), r: 26 },
+    { id: 'web', emoji: '🕸️', title: 'THE WEB', text: 'Sticky. Shiny. Owned by someone with eight legs, eight red eyes and no chill. If it jumps: SPRINT.', p: webC.clone(), r: 26 },
     { id: 'nest', emoji: '🪺', title: 'THE PENTHOUSE', text: 'Top-floor bird nest with three eggs. Leave before mom gets back. NOW.', p: nestP.clone().add(V(0, 4, 0)), r: 16 },
     { id: 'snail', emoji: '🐌', title: 'SNAIL', text: 'Speedrunning the yard at 0.001 km/h. Brought its whole house.', p: V(), r: 16, getPos: (o) => o.copy(snail.position) },
     { id: 'summit', emoji: '🏔️', title: 'CANOPY SUMMIT', text: 'You climbed a TREE. For you that\'s like a human climbing a 600-storey tower.', p: V(0, 309, 2), r: 16 },
@@ -395,8 +387,6 @@ export function buildTree(ctx) {
     const bp = V(Math.cos(t * 0.21) * 140, 140 + Math.sin(t * 0.5) * 60, Math.sin(t * 0.17) * 140);
     bfly.lookAt(bp); bfly.position.copy(bp);
     for (const w of wings) w.piv.rotation.z = Math.sin(t * 14) * 0.9 * w.s;
-    // spider bobs
-    spider.position.copy(webC).addScaledVector(webN, 0.5 + Math.sin(t * 0.8) * 0.3);
     // pollen bursts near the glowing shrooms
     if (Math.random() < dt * 3) fx.burst(V(52 + Math.random() * 30, 12, 30 + Math.random() * 30), 1, { color: '#7ff6ff', speed: 0.6, life: 2.5, size: 0.8, gravity: 0.8, spread: 0.6 });
   }
@@ -412,6 +402,10 @@ export function buildTree(ctx) {
     discoveries, gateways,
     crumbs: { count: 26, top: 330, extra },
     hazard: { type: 'bird', tele: 2.3, radius: 10, every: 26, coverHeight: 260, warn: '🐦 BIRD SPOTTED YOU!', death: 'SNATCHED' },
+    spider: { web: webC.clone(), n: webN.clone() },
+    nest: nestP.clone(),
+    rival: { type: 'fire', p: rivalP },
+    home: { p: homeP },
     sun, sunDir, exposure: 1.05, envIntensity: 0.5,
     bloom: { strength: 0.45, radius: 0.55, threshold: 0.8 },
     motes: { count: 450, box: 60, color: '#fff4b0', size: 0.2, drift: 0.8, opacity: 0.6 },

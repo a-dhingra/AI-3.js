@@ -82,6 +82,14 @@ export function createAudio() {
             for (let i = 0; i < n; i++) tone(base, 0.09, { vol: 0.05, slide: 1.4, delay: i * 0.12, type: 'sine' });
           }
         }, 250) };
+      } else if (biome === 'dustbin') {
+        loopNoise(0.08, 90, 'lowpass', true);                     // muffled motor rumble
+        const w = loopNoise(0.05, 700, 'bandpass', false, 2);     // airflow whistle
+        let ph = 0;
+        amb = { timer: setInterval(() => {
+          ph += 0.2; w.f.frequency.value = 650 + Math.sin(ph) * 200;
+          if (Math.random() < 0.15) tone(3000 + Math.random() * 2000, 0.05, { vol: 0.02, type: 'triangle' }); // glitter tinkle
+        }, 300) };
       } else if (biome === 'street') {
         loopNoise(0.16, 2600, 'highpass', false, 0.3);            // rain hiss
         loopNoise(0.1, 140, 'lowpass', true);                     // distant traffic rumble
@@ -107,6 +115,25 @@ export function createAudio() {
     shutter() { noise(0.06, { vol: 0.3, freq: 3000, type: 'highpass' }); noise(0.05, { vol: 0.2, freq: 2000, type: 'highpass', delay: 0.08 }); },
     gate() { [392, 523, 659].forEach((f, i) => tone(f, 0.3, { vol: 0.06, delay: i * 0.05 })); },
     unlockSkin() { [659, 784, 988, 1318].forEach((f, i) => tone(f, 0.35, { type: 'square', vol: 0.05, delay: i * 0.09 })); },
+
+    // ── combat + colony ──
+    bite() { noise(0.05, { vol: 0.25, freq: 2600, type: 'bandpass', q: 2 }); tone(900, 0.06, { type: 'square', vol: 0.05, slide: 0.5 }); },
+    hurt() { tone(220, 0.25, { type: 'sawtooth', vol: 0.1, slide: 0.5 }); noise(0.15, { vol: 0.2, freq: 1200 }); },
+    ko() { [880, 660, 440].forEach((f, i) => tone(f, 0.12, { type: 'triangle', vol: 0.07, delay: i * 0.07 })); tone(1760, 0.3, { vol: 0.03, delay: 0.2 }); },
+    alarm() { for (let i = 0; i < 3; i++) { tone(1100, 0.08, { type: 'square', vol: 0.05, delay: i * 0.14 }); tone(800, 0.08, { type: 'square', vol: 0.05, delay: i * 0.14 + 0.07 }); } },
+    hiss() { noise(0.7, { vol: 0.25, freq: 4500, type: 'highpass', slide: 0.7 }); tone(140, 0.5, { type: 'sawtooth', vol: 0.04, slide: 0.7 }); },
+    fire() { noise(0.45, { vol: 0.35, freq: 700, type: 'bandpass', q: 0.8, slide: 2.2 }); tone(160, 0.3, { type: 'sawtooth', vol: 0.05, slide: 0.6 }); },
+    inferno() { noise(1.3, { vol: 0.5, freq: 300, slide: 6, type: 'bandpass', q: 0.7 }); tone(60, 1, { vol: 0.35, slide: 0.5 }); tone(1200, 0.6, { type: 'sawtooth', vol: 0.03, slide: 0.3 }); },
+    spit() { tone(700, 0.1, { type: 'square', vol: 0.05, slide: 2.2 }); noise(0.12, { vol: 0.15, freq: 1800, type: 'bandpass', q: 3 }); },
+    armor() { [1318, 1568, 2093].forEach((f, i) => tone(f, 0.5, { type: 'triangle', vol: 0.06, delay: i * 0.04 })); noise(0.1, { vol: 0.15, freq: 5000, type: 'highpass' }); },
+    ghost() { tone(500, 0.9, { vol: 0.07, slide: 2 }); tone(750, 0.9, { vol: 0.04, slide: 2, delay: 0.1 }); },
+    dash() { noise(0.35, { vol: 0.35, freq: 900, slide: 4, type: 'bandpass', q: 1.5 }); },
+    struggle() { tone(300 + Math.random() * 200, 0.07, { type: 'square', vol: 0.05, slide: 1.5 }); },
+    breakFree() { noise(0.3, { vol: 0.3, freq: 2000, type: 'highpass' }); [523, 784, 1046].forEach((f, i) => tone(f, 0.25, { type: 'square', vol: 0.05, delay: i * 0.06 })); },
+    deliver() { [523, 659, 784].forEach((f, i) => tone(f, 0.18, { type: 'triangle', vol: 0.09, delay: i * 0.05 })); },
+    levelUp() { [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.45, { type: 'square', vol: 0.05, delay: i * 0.1 })); tone(2093, 1, { vol: 0.04, delay: 0.5 }); },
+    heal() { [784, 988, 1175].forEach((f, i) => tone(f, 0.3, { vol: 0.06, delay: i * 0.08 })); },
+    denied() { tone(160, 0.08, { type: 'square', vol: 0.03 }); },
   };
   return api;
 }

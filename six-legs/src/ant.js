@@ -15,7 +15,7 @@ export const SKINS = {
   midnight: { name: 'Midnight', swatch: '#24243a', unlock: null },
   fire:     { name: 'Fire',     swatch: '#e2321f', unlock: { finds: 3, text: 'find 3 things' } },
   toxic:    { name: 'Toxic',    swatch: '#8dff2e', unlock: { crumbs: 20, text: 'collect 20' } },
-  gold:     { name: 'Gold',     swatch: '#ffc23a', unlock: { worlds: 3, text: 'visit all 3 worlds' } },
+  gold:     { name: 'Gold',     swatch: '#ffc23a', unlock: { worlds: 3, text: 'visit 3 worlds' } },
   holo:     { name: 'Holo',     swatch: 'linear-gradient(135deg,#ffb3f0,#9ff3ff,#d7ffa8)', unlock: { crumbs: 60, text: 'collect 60' } },
 };
 
@@ -29,7 +29,7 @@ function skinMaterial(id) {
   }
 }
 
-function seg(a, b, r1, r2, mat) {
+export function seg(a, b, r1, r2, mat) {
   const dir = new THREE.Vector3().subVectors(b, a);
   const len = dir.length();
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, len, 8), mat);
@@ -38,11 +38,13 @@ function seg(a, b, r1, r2, mat) {
   return m;
 }
 
-function buildAntMesh(skin) {
+// o: { eyes: '#ff2030' (glowing eyes), lite: true (cheap, no shadows), soldier: true (big jaws) }
+function buildAntMesh(skin, o = {}) {
   const root = new THREE.Group();     // positioned/oriented by the controller
   const body = new THREE.Group();     // bobs & squashes
   root.add(body);
   const mat = skinMaterial(skin);
+  const lite = !!o.lite;
   const S = (geo, sx, sy, sz, x, y, z, m = mat) => {
     const mesh = new THREE.Mesh(geo, m);
     mesh.scale.set(sx, sy, sz); mesh.position.set(x, y, z); mesh.castShadow = true; body.add(mesh); return mesh;
@@ -53,7 +55,7 @@ function buildAntMesh(skin) {
   const gaster = S(sph, 0.3, 0.26, 0.4, 0, 0.1, -0.58);
   gaster.rotation.x = -0.25;
   const stripeMat = new THREE.MeshStandardMaterial({ color: '#000', transparent: true, opacity: 0.25 });
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < (lite ? 0 : 3); i++) {
     const s = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 6, 24), stripeMat);
     s.scale.set(0.27 - i * 0.035, 0.235 - i * 0.03, 1); s.position.set(0, 0.11 + i * 0.03, -0.5 - i * 0.13); s.rotation.x = -0.25;
     body.add(s);
@@ -64,15 +66,20 @@ function buildAntMesh(skin) {
   const head = new THREE.Group(); head.position.set(0, 0.12, 0.42); body.add(head);
   const hm = new THREE.Mesh(sph, mat); hm.scale.set(0.23, 0.2, 0.22); hm.castShadow = true; head.add(hm);
 
-  // Big glossy eyes (cute > accurate)
-  const eyeMat = new THREE.MeshPhysicalMaterial({ color: '#05050a', roughness: 0.05, clearcoat: 1 });
+  // Big glossy eyes (cute > accurate). Enemy ants get glowing red ones.
+  const eyeMat = new THREE.MeshStandardMaterial({ color: '#05050a', roughness: 0.05, metalness: 0.2, emissive: '#000000' });
   const glint = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const glints = [];
+  const jaw = o.soldier ? 1.7 : 1;
   for (const s of [-1, 1]) {
     const e = new THREE.Mesh(sph, eyeMat); e.scale.set(0.085, 0.1, 0.085); e.position.set(s * 0.17, 0.04, 0.1); head.add(e);
-    const g = new THREE.Mesh(sph, glint); g.scale.setScalar(0.025); g.position.set(s * 0.2, 0.09, 0.16); head.add(g);
-    const g2 = new THREE.Mesh(sph, glint); g2.scale.setScalar(0.012); g2.position.set(s * 0.215, 0.03, 0.175); head.add(g2);
+    if (!lite) {
+      const g = new THREE.Mesh(sph, glint); g.scale.setScalar(0.025); g.position.set(s * 0.2, 0.09, 0.16); head.add(g);
+      const g2 = new THREE.Mesh(sph, glint); g2.scale.setScalar(0.012); g2.position.set(s * 0.215, 0.03, 0.175); head.add(g2);
+      glints.push(g, g2);
+    }
     // mandible
-    const md = seg(new THREE.Vector3(s * 0.08, -0.1, 0.16), new THREE.Vector3(s * 0.02, -0.13, 0.28), 0.03, 0.012, mat);
+    const md = seg(new THREE.Vector3(s * 0.08, -0.1, 0.16), new THREE.Vector3(s * (0.02 + 0.03 * (jaw - 1)), -0.13, 0.16 + 0.12 * jaw), 0.03 * Math.sqrt(jaw), 0.012, mat);
     head.add(md);
   }
 
@@ -106,24 +113,42 @@ function buildAntMesh(skin) {
     }
   }
 
-  root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
-  return { root, body, head, legs, antennae, tipMat, mat };
+  // Food rides on the back of the gaster
+  const carry = new THREE.Group(); carry.position.set(0, 0.34, -0.62); carry.rotation.x = -0.25; body.add(carry);
+
+  root.traverse((m) => { if (m.isMesh) m.castShadow = !lite; });
+  return { root, body, head, legs, antennae, tipMat, mat, eyeMat, glints, carry };
 }
+
+const carryGeo = new THREE.OctahedronGeometry(0.11, 0);
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _g = new THREE.Vector3(), _q = new THREE.Quaternion();
 const _m4 = new THREE.Matrix4(), _r = new THREE.Vector3();
 
 export class Ant {
-  constructor(scene, world, skin = 'midnight') {
+  // opts: { speed, hover, scale, hz, airMaxH, terminal, eyes, lite, soldier }
+  constructor(scene, world, skin = 'midnight', opts = {}) {
     this.world = world;
     this.scene = scene;
+    this.opts = opts;
+    this.scale = opts.scale ?? 1;
+    this.maxSpeed = opts.speed ?? 5.2;   // walking speed; sprint is ×2.3
+    this.hz = opts.hz ?? 120;            // physics sub-step rate
+    this.airMaxH = opts.airMaxH ?? 7;    // horizontal speed cap while airborne
+    this.terminal = opts.terminal ?? 19; // max fall speed
+    this.footY = 0.32 * this.scale;      // body origin height above the feet
+    this.koT = 0;      // > 0 while knocked out (flipped on its back)
+    this.flip = 0;
+    this.biteT = 0;    // > 0 right after a bite (head snap)
+    this.alpha = 1;
+    this.carryN = 0;
     this.pos = new THREE.Vector3();
     this.n = new THREE.Vector3(0, 1, 0);
     this.f = new THREE.Vector3(0, 0, 1);
     this.vel = new THREE.Vector3();   // tangential velocity when grounded, full velocity in air
     this.grounded = true;
     this.airT = 0;
-    this.hover = 0.33;
+    this.hover = opts.hover ?? 0.33 * this.scale;
     this.walk = 0;
     this.speed01 = 0;
     this.frameRot = new THREE.Quaternion();
@@ -135,14 +160,62 @@ export class Ant {
     this.setSkin(skin);
   }
 
+  buildMesh(id) { return buildAntMesh(id, this.opts); }
+
   setSkin(id) {
-    if (this.parts) { this.scene.remove(this.parts.root); this.parts.root.traverse((m) => m.geometry?.dispose?.()); }
-    this.parts = buildAntMesh(id);
+    if (this.parts) { this.scene.remove(this.parts.root); this.parts.root.traverse((m) => m.geometry !== carryGeo && m.geometry?.dispose?.()); }
+    this.parts = this.buildMesh(id);
+    this.parts.root.scale.setScalar(this.scale ?? 1);
     this.scene.add(this.parts.root);
     this.skin = id;
+    if (this.opts?.eyes) this.setEyes(this.opts.eyes);
+    const n = this.carryN; this.carryN = -1; this.setCarry(n || 0, this.carryColor);
+    const a = this.alpha; this.alpha = -1; this.setAlpha(a ?? 1);
   }
 
   attach(scene) { this.scene = scene; scene.add(this.parts.root); }
+  detach() { this.scene?.remove(this.parts.root); }
+
+  // Glowing eyes (enemy) or null for the normal glossy black ones.
+  setEyes(color) {
+    const m = this.parts.eyeMat;
+    if (!m) return;
+    if (color) { m.color.set(color); m.emissive.set(color); m.emissiveIntensity = 2.2; } else { m.color.set('#05050a'); m.emissive.set('#000'); }
+    for (const g of this.parts.glints || []) g.visible = !color;
+  }
+
+  // Little food crystals stacked on the gaster.
+  setCarry(n, color = '#ffcf6b') {
+    const shown = Math.min(n, 14);
+    if (shown === this.carryN && color === this.carryColor) return;
+    this.carryN = shown; this.carryColor = color;
+    const g = this.parts.carry;
+    while (g.children.length) g.remove(g.children[0]);
+    if (!shown) return;
+    const m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6, roughness: 0.4 });
+    for (let i = 0; i < shown; i++) {
+      const c = new THREE.Mesh(carryGeo, m);
+      const row = Math.floor(i / 5), k = i % 5;
+      c.position.set((k - 2) * 0.09 * (row % 2 ? -1 : 1), row * 0.1, (k % 2 ? 0.07 : -0.05) - row * 0.03);
+      c.rotation.set(i, i * 2, 0);
+      g.add(c);
+    }
+  }
+
+  // Fade the whole model (ghost mode, spider near the camera).
+  setAlpha(a) {
+    if (Math.abs(a - this.alpha) < 0.01) return;
+    this.alpha = a;
+    this.parts.root.traverse((o) => {
+      if (!o.isMesh) return;
+      const m = o.material;
+      m.userData.baseOp ??= m.opacity;
+      const tr = a < 0.999 || m.userData.baseOp < 1 || !!m.userData.keepT;
+      if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; }
+      m.opacity = m.userData.baseOp * a;
+      m.depthWrite = a > 0.6;
+    });
+  }
 
   place(pos, n = new THREE.Vector3(0, 1, 0), f = new THREE.Vector3(0, 0, 1)) {
     this.pos.copy(pos); this.n.copy(n).normalize();
@@ -166,7 +239,7 @@ export class Ant {
         this.f.applyQuaternion(_q); this.vel.applyQuaternion(_q); this.frameRot.premultiply(_q);
       }
     }
-    const steps = Math.ceil(dt / (1 / 120));
+    const steps = Math.max(1, Math.ceil(dt * this.hz - 1e-6));
     const h = dt / steps;
     for (let i = 0; i < steps; i++) this.step(h, ctrl, i === 0 && ctrl.jump);
     if (bounds) {
@@ -188,18 +261,18 @@ export class Ant {
     if (this.grounded) {
       // Tag effects
       const tag = this.zoneTag || this.surfaceTag;
-      let mult = ctrl.sprint ? 2.3 : 1;
+      let mult = (ctrl.sprint ? 2.3 : 1) * (ctrl.boost ?? 1);
       if (tag === 'sticky') mult *= 0.22;
       else if (tag === 'water') mult *= 0.55;
       else if (tag === 'grip') mult *= 1.2;
-      const max = 5.2 * mult;
+      const max = this.maxSpeed * mult;
 
       // Desired tangential velocity
       _v.copy(ctrl.move).addScaledVector(this.n, -ctrl.move.dot(this.n));
       const ml = _v.length();
       if (ml > 1) _v.multiplyScalar(1 / ml);
       _v.multiplyScalar(max);
-      const accel = ml > 0.01 ? 14 : 18;
+      const accel = (ml > 0.01 ? 14 : 18) * (ctrl.boost > 1 ? 2 : 1);
       this.vel.lerp(_v, 1 - Math.exp(-accel * dt));
       this.vel.addScaledVector(this.n, -this.vel.dot(this.n));
 
@@ -231,7 +304,7 @@ export class Ant {
 
       // Facing follows motion
       const sp2 = this.vel.length();
-      this.speed01 = Math.min(1, sp2 / 5.2);
+      this.speed01 = Math.min(1, sp2 / this.maxSpeed);
       this.curSpeed = sp2;
       if (sp2 > 0.3) {
         _v2.copy(this.vel).multiplyScalar(1 / sp2);
@@ -248,8 +321,9 @@ export class Ant {
       _v.copy(ctrl.move); _v.y = 0;
       this.vel.addScaledVector(_v, 10 * dt);
       const hs = Math.hypot(this.vel.x, this.vel.z);
-      if (hs > 7) { this.vel.x *= 7 / hs; this.vel.z *= 7 / hs; }
-      if (this.vel.y < -19) this.vel.y = -19;
+      const hm = this.airMaxH;
+      if (hs > hm) { this.vel.x *= hm / hs; this.vel.z *= hm / hs; }
+      if (this.vel.y < -this.terminal) this.vel.y = -this.terminal;
       p.addScaledVector(this.vel, dt);
       this.speed01 *= 0.98;
 
@@ -288,7 +362,7 @@ export class Ant {
     const fwd = _v2.crossVectors(right, this.n).normalize();
     _m4.makeBasis(right, this.n, fwd);
     P.root.quaternion.setFromRotationMatrix(_m4);
-    P.root.position.copy(this.pos).addScaledVector(this.n, -this.hover + 0.32);
+    P.root.position.copy(this.pos).addScaledVector(this.n, -this.hover + this.footY);
 
     // Legs: tripod gait
     const amp = this.grounded ? Math.min(1, this.speed01 * 1.4) : 0.25;
@@ -298,11 +372,18 @@ export class Ant {
       L.hip.rotation.z = Math.max(0, Math.cos(ph)) * 0.35 * amp * L.s;
       L.kg.rotation.z = (this.grounded ? 0 : 0.5 * L.s) + Math.max(0, Math.cos(ph)) * 0.2 * amp * L.s;
     }
+    // Knocked out: flip onto the back and wiggle
+    this.flip += ((this.koT > 0 ? 1 : 0) - this.flip) * Math.min(1, dt * 9);
+    if (this.flip > 0.01) {
+      for (const L of P.legs) { L.hip.rotation.y = Math.sin(t * 16 + L.phase + L.i) * 0.5 * this.flip; L.kg.rotation.z = (0.6 + Math.sin(t * 13 + L.i) * 0.3) * L.s * this.flip; }
+    }
     // Body bob + squash when squished
-    P.body.position.y = this.grounded ? Math.abs(Math.sin(this.walk * 2)) * 0.025 * amp : 0;
+    P.body.position.y = (this.grounded ? Math.abs(Math.sin(this.walk * 2)) * 0.025 * amp : 0) + this.flip * 0.3;
+    P.body.rotation.z = this.flip * Math.PI;
     const sq = this.squash;
     P.body.scale.set(1 + sq * 0.9, Math.max(0.12, 1 - sq * 0.88), 1 + sq * 0.5);
-    P.head.rotation.x = Math.sin(t * 1.3) * 0.05;
+    this.biteT = Math.max(0, this.biteT - dt);
+    P.head.rotation.x = Math.sin(t * 1.3) * 0.05 + Math.sin((this.biteT / 0.25) * Math.PI) * 0.45;
     for (const A of P.antennae) {
       A.g.rotation.x = Math.sin(t * 3 + A.s) * 0.12 - this.speed01 * 0.15;
       A.f.rotation.y = Math.sin(t * 2.2 + A.s * 2) * 0.25;

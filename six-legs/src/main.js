@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // SIX LEGS — open-world exploration as an ant.
 // Game states: menu → play ⇄ pause / photo / dead / travel
+// While playing, the player is 'free', 'wrapped' (spider) or 'grabbed' (bird).
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -22,19 +23,49 @@ import { Hazards } from './hazards.js';
 import { Particles, Motes, Rain, makeBeam, makeRing } from './effects.js';
 import { rng, setMaxAniso, textSprite } from './textures.js';
 import { BIOMES, BIOME_IDS } from './biomes/index.js';
+import { SpiderAI } from './spider.js';
+import { RivalColony, HomeColony, LEVELS, levelFor, population } from './colonies.js';
+import { Powers, POWERS } from './powers.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 
 // ── Save data ─────────────────────────────────────────────────────────────
+// crumbs[biome] = indices of collectibles DELIVERED to your colony (v1 saves:
+// collected), colonyFood = total delivered, raided = colonies that surrendered.
 const SAVE_KEY = 'sixlegs.v1';
+const perBiome = () => Object.fromEntries(BIOME_IDS.map((k) => [k, []]));
 const blankSave = () => ({
-  disc: { house: [], tree: [], street: [] }, crumbs: { house: [], tree: [], street: [] }, totals: {},
+  v: 2, disc: perBiome(), crumbs: perBiome(), totals: {},
   visited: [], unlocked: ['midnight'], facts: [], skin: 'midnight', biome: 'house',
   opts: { chill: false, tilt: true, hq: true }, stats: { deaths: 0, dist: 0, time: 0 },
+  colonyFood: 0, raided: [], raidKO: {},
 });
+// Older saves keep every skin, find and collectible; new fields get defaults.
+function migrate(s) {
+  const b = blankSave();
+  if (!s || typeof s !== 'object') return b;
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const out = { ...b, ...s, v: 2 };
+  out.opts = { ...b.opts, ...obj(s.opts) };
+  out.stats = { ...b.stats, ...obj(s.stats) };
+  for (const k of ['disc', 'crumbs']) {
+    out[k] = perBiome();
+    for (const [id, v] of Object.entries(obj(s[k]))) out[k][id] = arr(v);
+  }
+  out.totals = obj(s.totals);
+  out.visited = arr(s.visited); out.facts = arr(s.facts);
+  out.unlocked = arr(s.unlocked).length ? arr(s.unlocked) : ['midnight'];
+  out.colonyFood = Math.max(0, Math.floor(Number(s.colonyFood) || 0));
+  out.raided = arr(s.raided);
+  out.raidKO = obj(s.raidKO);
+  if (!SKINS[out.skin]) out.skin = 'midnight';
+  if (!BIOMES[out.biome]) out.biome = 'house';
+  return out;
+}
 let save = blankSave();
-try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) save = { ...blankSave(), ...s, opts: { ...blankSave().opts, ...s.opts }, stats: { ...blankSave().stats, ...s.stats } }; } catch { /* fresh save */ }
+try { save = migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch { /* fresh save */ }
 let saveDirty = false;
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } saveDirty = false; };
 setInterval(() => { if (saveDirty) persist(); }, 3000);
@@ -94,6 +125,7 @@ const sfx = createAudio();
 const hud = createHud();
 let ant = new Ant(scene, world, save.skin);
 let fx = null, motes = null, rain = null, hazards = null;
+let spider = null, rival = null, home = null;
 
 let state = 'menu';
 let cur = null;          // { id, B, crumbs[], beacons[], gates[] }
@@ -105,6 +137,18 @@ let deadT = 0;
 let shake = 0;
 let selectedBiome = BIOME_IDS.includes(save.biome) ? save.biome : 'house';
 
+// The player: hearts, power timers, what's on your back, spider/bird state
+const player = {
+  hearts: 3, maxHearts: 3, invulnT: 0, armorT: 0, ghostT: 0, regenT: 0,
+  mode: 'free',   // 'free' | 'wrapped' | 'grabbed'
+  safe: false,    // standing at your colony: nothing can attack
+  carry: [],      // [{ biome, idx }] food riding on your back
+};
+let struggle = null;  // { kind, t, limit, meter, gain, title }
+let grab = null;      // bird carry path
+let cocoon = null;
+let wrapPull = 0, fullToastT = 0;
+
 // camera rig
 const camF = new THREE.Vector3(0, 0, -1);
 const camUp = new THREE.Vector3(0, 1, 0);
@@ -113,6 +157,22 @@ let heading = 0, compassTick = 0;
 
 hud.shake = (k) => { shake = Math.max(shake, k); };
 hud.dust = (p, R) => fx?.burst(p.clone().add(new THREE.Vector3(0, 2, 0)), 40, { color: '#d8c8b0', speed: R * 1.4, life: 1.2, size: 2.4, gravity: -2, spread: 1 });
+if (input.isTouch) document.body.classList.add('touch');
+
+// Shared game context for the spider, colonies and powers (live getters, so
+// they always see the current scene / world after a biome switch).
+const G = {
+  get scene() { return scene; }, world, get fx() { return fx; }, sfx, hud, camera,
+  get ant() { return ant; }, get t() { return t; }, get cur() { return cur; }, get save() { return save; },
+  get state() { return state; }, player, get bounds() { return cur.B.bounds; },
+  get hazards() { return hazards; }, get spider() { return spider; },
+  // can anything attack you right now?
+  canBeAttacked: () => state === 'play' && player.mode === 'free' && player.ghostT <= 0 && !player.safe && !save.opts.chill,
+  targets: () => targets(), hurt: (...a) => hurt(...a), fact: (k, m) => fact(k, m),
+  startWrap: (sp) => startWrap(sp), endWrap: (ok) => endWrap(ok), escapeGrab: (how) => endGrab(true, how),
+  addFood: (n) => addFood(n), markDirty: () => { saveDirty = true; },
+};
+const powers = new Powers(G);
 
 // ── Biome loading ─────────────────────────────────────────────────────────
 function disposeScene(s) {
@@ -132,9 +192,11 @@ const tmpV = new THREE.Vector3(), tmpN = new THREE.Vector3();
 function loadBiome(id, from = null) {
   if (cur) {
     hazards?.dispose();
+    powers.clear();
     scene.remove(ant.parts.root);
     disposeScene(scene);
   }
+  spider = rival = home = null; cocoon = null;
   hud.clearMessages();
   scene = new THREE.Scene();
   renderPass.scene = scene;
@@ -167,13 +229,14 @@ function loadBiome(id, from = null) {
   const crumbGeo = new THREE.OctahedronGeometry(0.42, 0);
   const crumbMat = new THREE.MeshStandardMaterial({ color: B.crumbColor, emissive: B.crumbColor, emissiveIntensity: 0.9, roughness: 0.3 });
   const got = new Set(save.crumbs[id]);
+  const carried = new Set(player.carry.filter((c) => c.biome === id).map((c) => c.idx));
   const placeCrumb = (p, n) => {
     const i = cur.crumbs.length;
     const m = new THREE.Mesh(crumbGeo, crumbMat);
     m.position.copy(p).addScaledVector(n, 0.75);
-    m.visible = !got.has(i);
+    m.visible = !got.has(i) && !carried.has(i);
     scene.add(m);
-    cur.crumbs.push({ m, base: m.position.clone(), n: n.clone(), got: got.has(i), ph: R() * 6 });
+    cur.crumbs.push({ m, base: m.position.clone(), n: n.clone(), got: got.has(i), carried: carried.has(i), ph: R() * 6 });
   };
   const down = new THREE.Vector3(0, -1, 0);
   const bd = B.bounds;
@@ -183,6 +246,7 @@ function loadBiome(id, from = null) {
     const hit = world.raycast(o, down, B.crumbs.top + 10, (p) => !p.noCover || p.type === 'plane');
     if (hit < 0.5) continue; // missed, or started inside something
     const p = o.addScaledVector(down, hit);
+    if (B.crumbs.accept && !B.crumbs.accept(p)) continue;
     world.gather(p.x, p.y, p.z, 4);
     world.normal(p.x, p.y, p.z, tmpN);
     if (world.hit?.tag === 'hot') continue;
@@ -221,6 +285,12 @@ function loadBiome(id, from = null) {
 
   hazards = new Hazards(scene, B.hazard, sfx, hud);
 
+  // Colonies + spider (built after the collectibles so saved indices stay put)
+  if (B.rival) rival = new RivalColony(G, b, B.rival, id);
+  if (B.home) { home = new HomeColony(G, b, B.home); home.setLevel(colonyLevel()); }
+  if (B.spider) spider = new SpiderAI(G, B.spider);
+  settleCrumbs();
+
   // Place the ant
   ant.attach(scene);
   const sp = (from && B.spawns[from]) || B.spawns.default;
@@ -228,12 +298,19 @@ function loadBiome(id, from = null) {
   world.gather(p.x, p.y, p.z, 10);
   ant.place(p, new THREE.Vector3(0, 1, 0), sp.f.clone().normalize());
   checkpoint = { p: p.clone(), n: new THREE.Vector3(0, 1, 0), f: sp.f.clone().normalize() };
+  player.mode = 'free'; struggle = null; grab = null; player.safe = false;
+  home?.regroup();
+  updateCarryVisual();
   camF.copy(ant.f); camUp.set(0, 1, 0); camPitch = 0.36;
   camera.position.copy(ant.pos).addScaledVector(camF, -camDist).add(new THREE.Vector3(0, 2, 0));
   gateT = 0; gateArmed = false;
 
   save.totals[id] = { d: B.discoveries.length, c: cur.crumbs.length };
-  if (!save.visited.includes(id)) save.visited.push(id);
+  const firstVisit = !save.visited.includes(id);
+  if (firstVisit) save.visited.push(id);
+  if (firstVisit && BIOMES[id].hidden) {
+    setTimeout(() => { hud.card('SECRET WORLD FOUND', BIOMES[id].emoji, BIOMES[id].title, 'You got sucked into the robo-vac. Everything it ever ate is in here. It\'s now on your world map.'); sfx.unlockSkin(); }, 700);
+  }
   save.biome = id; selectedBiome = id;
   persist();
   checkUnlocks();
@@ -276,8 +353,188 @@ function fact(key, msg) {
   hud.toast(msg, 5.5);
 }
 
+// ── Colony level, food and hearts ─────────────────────────────────────────
+const colonyLevel = () => levelFor(save.colonyFood);
+function applyPerks() {
+  const L = colonyLevel(), old = player.maxHearts;
+  player.maxHearts = L.hearts;
+  if (L.hearts > old) player.hearts += L.hearts - old;
+  player.hearts = Math.min(player.hearts, player.maxHearts);
+}
+function checkLevelUp(before) {
+  const L = colonyLevel();
+  if (L.lv <= before.lv) return;
+  applyPerks();
+  home?.setLevel(L);
+  settleCrumbs();
+  sfx.levelUp();
+  fx.burst(home ? home.p.clone().add(new THREE.Vector3(0, home.H + 2, 0)) : ant.pos, 60, { color: '#c6ff3d', speed: 9, life: 1.3, size: 0.8, gravity: -3, up: UPY });
+  hud.card('COLONY LEVEL UP', '👑', `LEVEL ${L.lv}`, L.perk, `${save.colonyFood} food`);
+}
+function addFood(n) {
+  const before = colonyLevel();
+  save.colonyFood += n; saveDirty = true;
+  checkLevelUp(before);
+}
+function deliver() {
+  const n = player.carry.length;
+  if (!n) return;
+  const before = colonyLevel();
+  for (const it of player.carry) {
+    if (!save.crumbs[it.biome].includes(it.idx)) save.crumbs[it.biome].push(it.idx);
+    if (it.biome === cur.id && cur.crumbs[it.idx]) { cur.crumbs[it.idx].got = true; cur.crumbs[it.idx].carried = false; }
+  }
+  player.carry.length = 0;
+  save.colonyFood += n; saveDirty = true;
+  sfx.deliver();
+  fx.burst(home.p.clone().add(new THREE.Vector3(0, home.H + 1, 0)), 24, { color: cur.B.crumbColor, speed: 5, life: 0.9, size: 0.5, gravity: -4, up: UPY });
+  const next = LEVELS[colonyLevel().lv];
+  hud.toast(`🏠 +${n} food delivered! Colony: ${save.colonyFood}${next ? ` / ${next.food} for level ${next.lv}` : ' (MAX LEVEL)'}`, 3, true);
+  updateCarryVisual(); refreshStats(); checkUnlocks();
+  if (cur.crumbs.every((c) => c.got)) hud.toast(`✨ Every last ${cur.B.crumbLabel} in ${cur.B.name} delivered. Absolute legend.`, 5);
+  checkLevelUp(before);
+}
+// You died: carried food goes back where you found it.
+function dropCarried() {
+  const n = player.carry.length;
+  for (const it of player.carry) {
+    const c = it.biome === cur.id && cur.crumbs[it.idx];
+    if (c) { c.carried = false; c.m.visible = true; }
+  }
+  player.carry.length = 0;
+  updateCarryVisual();
+  if (n) setTimeout(() => hud.toast(`🎒 You dropped ${n} food. It went back where you found it.`, 3, true), 900);
+}
+function updateCarryVisual() {
+  ant.setCarry(player.carry.length, cur?.B.crumbColor);
+  hud.carry(player.carry.length, colonyLevel().carry);
+}
+// New colliders (mounds, a growing hill) may have swallowed a collectible: push it back out.
+function settleCrumbs() {
+  if (!cur) return;
+  const q = new THREE.Vector3(), n = new THREE.Vector3();
+  for (const c of cur.crumbs) {
+    if (c.got) continue;
+    world.gather(c.base.x, c.base.y, c.base.z, 6);
+    if (world.dist(c.base.x, c.base.y, c.base.z) > 0.5) continue;
+    q.copy(c.base);
+    for (let k = 0; k < 6; k++) { const d = world.dist(q.x, q.y, q.z); world.normal(q.x, q.y, q.z, n); q.addScaledVector(n, -d); }
+    c.base.copy(q).addScaledVector(n, 0.75); c.n.copy(n); c.m.position.copy(c.base);
+  }
+}
+
+// Everything bites/powers can hit: hostile guards, plus the spider when it's out of its web.
+function spiderTarget() { return { pos: spider.pos, kind: 'spider', hit: () => spider.hit() }; }
+function targets() {
+  const out = rival ? rival.targets() : [];
+  if (spider && spider.state !== 'web' && spider.state !== 'return') out.push(spiderTarget());
+  return out;
+}
+// What your soldier escorts go after: guards attacking you, a chasing spider.
+function escortTargets() {
+  const out = [];
+  if (rival) for (const g of rival.attackers()) out.push({ pos: g.ant.pos, kind: 'ant', hit: () => rival.knockOut(g) });
+  if (spider && spider.chasing) out.push(spiderTarget());
+  return out;
+}
+
+const _k = new THREE.Vector3();
+// Lose hearts. Stomps and cars don't come through here: they're instant.
+function hurt(n, from, reason) {
+  if (state !== 'play' || player.mode !== 'free' || save.opts.chill) return false;
+  if (player.armorT > 0) { sfx.armor(); fx.burst(ant.pos, 10, { color: '#ffc23a', speed: 4, life: 0.4, size: 0.4, gravity: 0 }); return false; }
+  if (player.invulnT > 0) return false;
+  player.hearts = Math.max(0, player.hearts - n);
+  player.invulnT = 1.2; player.regenT = 0;
+  sfx.hurt(); hud.hurtFlash(); shake = Math.max(shake, 0.35);
+  if (from) { // knockback
+    _k.subVectors(ant.pos, from).addScaledVector(ant.n, -_k.dot(ant.n));
+    if (_k.lengthSq() < 1e-4) _k.copy(ant.f).negate();
+    _k.normalize();
+    if (ant.grounded && ant.n.y > 0.6) { ant.vel.copy(_k).multiplyScalar(8).addScaledVector(ant.n, 5); ant.grounded = false; ant.airT = 0; ant.fallStartY = ant.pos.y; }
+    else ant.vel.addScaledVector(_k, 10);
+  }
+  if (player.hearts <= 0) { die(reason); return true; }
+  fact('hearts', '❤️ Hearts come back slowly on their own, and your 🏠 colony hill refills them instantly.');
+  return true;
+}
+
+// ── Spider wrap / bird grab: mash SPACE ───────────────────────────────────
+function startWrap() {
+  player.mode = 'wrapped';
+  struggle = { kind: 'wrap', t: 0, limit: 3, meter: 0, gain: 0.085, title: '🕸️ WRAPPED! MASH SPACE!' };
+  ant.vel.set(0, 0, 0);
+  setCocoon(true);
+  sfx.hiss(); shake = Math.max(shake, 0.4);
+  hud.warn(null);
+}
+function endWrap(escaped) {
+  if (player.mode !== 'wrapped') return;
+  player.mode = 'free'; struggle = null; hud.struggle(null); setCocoon(false);
+  spider?.release(escaped);
+  if (escaped) {
+    sfx.breakFree(); player.invulnT = 1.5;
+    fx.burst(ant.pos, 30, { color: '#ffffff', speed: 5, life: 0.7, size: 0.4, gravity: -4, up: ant.n });
+    hud.toast('💪 BROKE FREE! The spider is stunned. RUN!', 2.5, true);
+  } else die('WRAPPED UP');
+}
+function startGrab() {
+  player.mode = 'grabbed';
+  struggle = { kind: 'grab', t: 0, limit: 3.6, meter: 0, gain: 0.075, title: '🦅 GRABBED! MASH SPACE!' };
+  const nest = cur.B.nest ? cur.B.nest.clone() : ant.pos.clone().add(new THREE.Vector3(0, 150, 0));
+  const dir = new THREE.Vector3(nest.x - ant.pos.x, 0, nest.z - ant.pos.z);
+  if (dir.lengthSq() < 1) dir.copy(ant.f).setY(0);
+  dir.normalize();
+  grab = { start: ant.pos.clone(), nest, dir };
+  ant.vel.set(0, 0, 0); ant.grounded = false;
+  sfx.screech(); shake = Math.max(shake, 0.5);
+  hud.warn(null);
+  if (ant.skin === 'fire') fact('burnfree', '🔥 Tip: as a Fire ant, press F while grabbed to burn yourself free instantly.');
+}
+function endGrab(escaped, how) {
+  if (player.mode !== 'grabbed') return;
+  player.mode = 'free'; struggle = null; hud.struggle(null);
+  hazards.release();
+  const g = grab; grab = null;
+  if (escaped) {
+    ant.place(ant.pos.clone(), UPY, g.dir);
+    player.invulnT = 2;
+    sfx.breakFree();
+    hud.toast(how === 'burn' ? '🔥 You BURNED your way out. The bird regrets everything.' : '💪 Wriggled free! Enjoy the fall: ants take zero fall damage.', 3, true);
+  } else {
+    ant.place(g.nest.clone().add(new THREE.Vector3(0, 7, 0)), UPY, g.dir);
+    sfx.land();
+    hud.toast('🪺 Dropped in the bird\'s nest. Awkward. Climb down before mom gets back!', 4);
+  }
+}
+function updateStruggle(dt) {
+  const s = struggle;
+  s.t += dt;
+  const mash = Math.min(3, input.presses('Space'));
+  if (mash) {
+    s.meter += s.gain * mash; sfx.struggle(); shake = Math.max(shake, 0.12);
+    fx.burst(ant.pos, 3, { color: s.kind === 'wrap' ? '#ffffff' : '#c9a27a', speed: 3, life: 0.4, size: 0.3, gravity: -4 });
+  }
+  s.meter = Math.max(0, s.meter - dt * 0.1);
+  hud.struggle({ title: s.title, meter: Math.min(1, s.meter), time: Math.max(0, 1 - s.t / s.limit) });
+  const done = s.meter >= 1 ? true : s.t >= s.limit ? false : null;
+  if (done !== null) { if (s.kind === 'wrap') endWrap(done); else endGrab(done); }
+}
+function setCocoon(on) {
+  if (on && !cocoon) {
+    const tex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 64, 128); g.strokeStyle = '#c9c2b6'; g.lineWidth = 3; for (let i = 0; i < 18; i++) { g.beginPath(); g.moveTo(0, i * 8 + Math.random() * 4); g.lineTo(64, i * 8 + 6 + Math.random() * 4); g.stroke(); } const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return tx; })();
+    cocoon = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, transparent: true, opacity: 0.92 }));
+  }
+  if (!cocoon) return;
+  if (on) { scene.add(cocoon); cocoon.scale.setScalar(0.01); } else cocoon.parent?.remove(cocoon);
+}
+
 function die(reason) {
   if (state !== 'play') return;
+  if (player.mode === 'wrapped') spider?.release(false);
+  if (player.mode === 'grabbed') hazards.release();
+  player.mode = 'free'; struggle = null; grab = null; hud.struggle(null); setCocoon(false);
+  dropCarried();
   state = 'dead'; deadT = 0;
   sfx.squish();
   shake = Math.max(shake, 0.8);
@@ -295,6 +552,8 @@ function respawn() {
   camF.copy(ant.f).addScaledVector(ant.n, -ant.f.dot(ant.n)).normalize();
   camUp.copy(ant.n);
   state = 'play';
+  player.hearts = player.maxHearts; player.invulnT = 2; player.regenT = 0;
+  home?.regroup();
   if (!save.opts.chill) fact('cover', '💡 Tip: hide UNDER stuff. Nothing can stomp or peck you if there\'s a roof over your head.');
 }
 
@@ -325,6 +584,19 @@ function snap() {
 const _move = new THREE.Vector3(), _r = new THREE.Vector3(), _q = new THREE.Quaternion();
 const _dir = new THREE.Vector3(), _tgt = new THREE.Vector3(), _des = new THREE.Vector3(), _f = new THREE.Vector3();
 const UPY = new THREE.Vector3(0, 1, 0);
+const _sp = new THREE.Vector3();
+
+// Timers: invulnerability, armor, ghost, slow heart regen.
+function tickPlayer(dt) {
+  player.invulnT = Math.max(0, player.invulnT - dt);
+  player.armorT = Math.max(0, player.armorT - dt);
+  fullToastT -= dt;
+  if (player.ghostT > 0) { player.ghostT -= dt; if (player.ghostT <= 0) { player.ghostT = 0; ant.setAlpha(1); } }
+  if (player.hearts > 0 && player.hearts < player.maxHearts) {
+    player.regenT += dt;
+    if (player.regenT >= (colonyLevel().blessing ? 6 : 22)) { player.hearts++; player.regenT = 0; }
+  } else player.regenT = 0;
+}
 
 function update(dt) {
   const B = cur.B;
@@ -340,114 +612,174 @@ function update(dt) {
   camPitch = THREE.MathUtils.clamp(camPitch + look.dy * 0.0026, -0.35, 1.35);
 
   if (state === 'play') {
-    const ax = input.axis();
-    _r.crossVectors(camF, ant.n).normalize();
-    _move.copy(camF).multiplyScalar(ax.y).addScaledVector(_r, ax.x);
-    // zone tags (sticky web/soda, water)
-    ant.zoneTag = null;
-    let zoneLabel = '';
-    for (const zn of B.zones) {
-      if (Math.hypot(ant.pos.x - zn.p.x, ant.pos.z - zn.p.z) < zn.r && Math.abs(ant.pos.y - zn.p.y) < 6) { ant.zoneTag = zn.tag; zoneLabel = zn.label; }
-    }
-    const sprint = input.sprint();
-    ant.update(dt, { move: _move, sprint, jump: input.pressed('Space') }, B.bounds);
-    if (ant.justJumped) { sfx.jump(); ant.justJumped = false; }
-    if (ant.landed) {
-      ant.landed = false;
-      if (ant.lastFall > 3) sfx.land();
-      if (ant.lastFall > 40) fact('fall', '🪂 No fall damage! Ants are so light their terminal velocity is tiny. Physics says you\'re fine.');
-    }
-    if (sprint && ant.speed01 > 0.5) fact('sprint', '⚡ Sprinting at ~12 body-lengths a second. Human-scale that\'s like 75 km/h.');
-    if (ant.grounded && Math.abs(ant.n.y) < 0.35) fact('wall', '🧗 You\'re on a WALL. Real ants grip with tiny hooked claws + sticky foot pads. Built different.');
-    if (ant.grounded && ant.n.y < -0.75) fact('ceiling', '🙃 Upside down! Ant feet leak a tiny bit of glue. Gravity can\'t keep up.');
-    if (ant.hitBounds) fact('bounds', '🚧 That\'s the edge of this world. Find a glowing gateway to go somewhere new.');
-    if (ant.surfaceTag === 'hot') die('BOILED');
-    if (ant.pos.y < -40) { ant.place(checkpoint.p.clone(), checkpoint.n, checkpoint.f); }
-
-    // carry the camera frame with the ant's frame
-    camF.applyQuaternion(ant.frameRot);
-    save.stats.dist += (ant.curSpeed || 0) * dt;
-
-    // surface label
-    const tag = ant.zoneTag || ant.surfaceTag;
-    const tagTxt = tag === 'sticky' ? ` · ${zoneLabel || 'STUCK'} 🫠` : tag === 'water' ? ` · ${zoneLabel || 'SPLASHING'} 💦` : tag === 'grip' ? ' · GRIP TAPE ⚡' : '';
-    const pose = !ant.grounded ? ' · AIRBORNE' : ant.n.y < -0.6 ? ' · UPSIDE DOWN' : Math.abs(ant.n.y) < 0.5 ? ' · CLIMBING' : '';
-    hud.surface(`ALT ${Math.max(0, Math.round(ant.pos.y * 0.5))} cm${pose}${tagTxt}`);
-
-    // Collectibles
-    for (let i = 0; i < cur.crumbs.length; i++) {
-      const c = cur.crumbs[i];
-      if (c.got) continue;
-      if (c.m.position.distanceToSquared(ant.pos) < 1.9) {
-        c.got = true; c.m.visible = false;
-        save.crumbs[cur.id].push(i); saveDirty = true;
-        sfx.collect();
-        fx.burst(c.m.position, 14, { color: B.crumbColor, speed: 3, life: 0.6, size: 0.35, gravity: 2 });
-        refreshStats(); checkUnlocks();
-        const n = cur.crumbs.filter((x) => x.got).length;
-        if (n === cur.crumbs.length) hud.toast(`✨ Every last ${B.crumbLabel} in ${B.name} collected. Absolute legend.`, 5);
+    tickPlayer(dt);
+    const free = player.mode === 'free';
+    if (free) {
+      const ax = input.axis();
+      _r.crossVectors(camF, ant.n).normalize();
+      _move.copy(camF).multiplyScalar(ax.y).addScaledVector(_r, ax.x);
+      // zone tags (sticky web/soda, water)
+      ant.zoneTag = null;
+      let zoneLabel = '';
+      for (const zn of B.zones) {
+        if (Math.hypot(ant.pos.x - zn.p.x, ant.pos.z - zn.p.z) < zn.r && Math.abs(ant.pos.y - zn.p.y) < 6) { ant.zoneTag = zn.tag; zoneLabel = zn.label; }
       }
-    }
-
-    // Discoveries
-    for (const d of B.discoveries) {
-      if (d.getPos) d.getPos(d.cur); else d.cur.copy(d.p);
-      if (d.beam && d.getPos) d.beam.position.copy(d.cur);
-      if (d.found) continue;
-      if (d.cur.distanceTo(ant.pos) < d.r) {
-        d.found = true;
-        save.disc[cur.id].push(d.id); saveDirty = true;
-        if (d.beam) { scene.remove(d.beam); d.beam = null; }
-        const n = B.discoveries.filter((x) => x.found).length;
-        hud.card('NEW DISCOVERY', d.emoji, d.title, d.text, `${n}/${B.discoveries.length}`);
-        sfx.discover();
-        fx.burst(ant.pos, 40, { color: B.accent, speed: 7, life: 1.1, size: 0.5, gravity: -3, up: ant.n });
-        checkpoint = { p: ant.pos.clone(), n: ant.n.clone(), f: ant.f.clone() };
-        refreshStats(); checkUnlocks();
-        if (n === B.discoveries.length) setTimeout(() => hud.toast(`🏆 100% ${B.name}! You found everything here. Try another world →`, 6), 1200);
+      const sprint = input.sprint();
+      const dash = powers.dashing;
+      if (dash) _move.copy(ant.f);
+      ant.update(dt, { move: _move, sprint: sprint && !dash, jump: input.pressed('Space'), boost: dash ? 3.4 : 1 }, B.bounds);
+      if (ant.justJumped) { sfx.jump(); ant.justJumped = false; }
+      if (ant.landed) {
+        ant.landed = false;
+        if (ant.lastFall > 3) sfx.land();
+        if (ant.lastFall > 40) fact('fall', '🪂 No fall damage! Ants are so light their terminal velocity is tiny. Physics says you\'re fine.');
       }
-    }
+      if (sprint && ant.speed01 > 0.5) fact('sprint', '⚡ Sprinting at ~12 body-lengths a second. Human-scale that\'s like 75 km/h.');
+      if (ant.grounded && Math.abs(ant.n.y) < 0.35) fact('wall', '🧗 You\'re on a WALL. Real ants grip with tiny hooked claws + sticky foot pads. Built different.');
+      if (ant.grounded && ant.n.y < -0.75) fact('ceiling', '🙃 Upside down! Ant feet leak a tiny bit of glue. Gravity can\'t keep up.');
+      if (ant.hitBounds) fact('bounds', '🚧 That\'s the edge of this world. Find a glowing gateway to go somewhere new.');
+      if (ant.surfaceTag === 'hot') die('BOILED');
+      if (ant.pos.y < -40) { ant.place(checkpoint.p.clone(), checkpoint.n, checkpoint.f); }
 
-    // Gateways
-    let inGate = null;
-    for (const g of cur.gates) if (g.p.distanceTo(ant.pos) < g.r) inGate = g;
-    if (!inGate) gateArmed = true;
-    if (inGate && gateArmed) {
-      if (gateT === 0) sfx.gate();
-      gateT += dt;
-      hud.gate(Math.min(1, gateT / 1.3), `SQUEEZING THROUGH → ${inGate.label}`);
-      if (gateT >= 1.3) { hud.gate(null); gateT = 0; travel(inGate.to); return; }
-    } else if (gateT > 0) { gateT = 0; hud.gate(null); }
+      // carry the camera frame with the ant's frame
+      camF.applyQuaternion(ant.frameRot);
+      save.stats.dist += (ant.curSpeed || 0) * dt;
 
-    // Sniff
-    sniffCD -= dt;
-    if (input.pressed('KeyQ') && sniffCD <= 0) {
-      sniffCD = 4;
-      ant.sniffGlow = 1;
-      sfx.sniff();
-      if (!sniffRing) { sniffRing = makeRing(B.accent, 0.9, 1); }
-      sniffRing.material.color.set(B.accent);
-      scene.add(sniffRing);
-      sniffRing.position.copy(ant.pos);
-      sniffRing.quaternion.setFromUnitVectors(UPY, ant.n);
-      sniffT = 0;
-      const left = B.discoveries.filter((d) => !d.found).sort((a, b) => a.cur.distanceTo(ant.pos) - b.cur.distanceTo(ant.pos));
-      if (!left.length) hud.toast('👃 Nothing left to sniff out here. 100%! Try another world.', 4);
-      else {
-        for (const d of left.slice(0, 3)) d.revealed = t + 25;
-        fact('sniff', '👃 Sniffed out the nearest secrets. Check the compass up top: the number is real-world distance.');
+      // surface label
+      const tag = ant.zoneTag || ant.surfaceTag;
+      const tagTxt = tag === 'sticky' ? ` · ${zoneLabel || 'STUCK'} 🫠` : tag === 'water' ? ` · ${zoneLabel || 'SPLASHING'} 💦` : tag === 'grip' ? ' · GRIP TAPE ⚡' : '';
+      const pose = !ant.grounded ? ' · AIRBORNE' : ant.n.y < -0.6 ? ' · UPSIDE DOWN' : Math.abs(ant.n.y) < 0.5 ? ' · CLIMBING' : '';
+      hud.surface(`ALT ${Math.max(0, Math.round(ant.pos.y * 0.5))} cm${pose}${tagTxt}`);
+
+      // Collectibles: picked up onto your back, delivered at your colony hill
+      const cap = colonyLevel().carry;
+      for (let i = 0; i < cur.crumbs.length; i++) {
+        const c = cur.crumbs[i];
+        if (c.got || c.carried) continue;
+        if (c.m.position.distanceToSquared(ant.pos) < 1.9) {
+          if (player.carry.length >= cap) {
+            if (fullToastT <= 0) { hud.toast(`🎒 FULL (${cap}/${cap})! Take it home to your 🏠 colony: follow the compass.`, 3, true); fullToastT = 6; sfx.denied(); }
+            continue;
+          }
+          c.carried = true; c.m.visible = false;
+          player.carry.push({ biome: cur.id, idx: i });
+          sfx.collect();
+          fx.burst(c.m.position, 14, { color: B.crumbColor, speed: 3, life: 0.6, size: 0.35, gravity: 2 });
+          updateCarryVisual();
+          fact('carry', `🎒 Food rides on your back (max ${cap}). Walk onto your 🏠 colony hill to deliver it and grow the colony.`);
+        }
       }
+
+      // Discoveries
+      for (const d of B.discoveries) {
+        if (d.getPos) d.getPos(d.cur); else d.cur.copy(d.p);
+        if (d.beam && d.getPos) d.beam.position.copy(d.cur);
+        if (d.found) continue;
+        if (d.cur.distanceTo(ant.pos) < d.r) {
+          d.found = true;
+          save.disc[cur.id].push(d.id); saveDirty = true;
+          if (d.beam) { scene.remove(d.beam); d.beam = null; }
+          const n = B.discoveries.filter((x) => x.found).length;
+          hud.card('NEW DISCOVERY', d.emoji, d.title, d.text, `${n}/${B.discoveries.length}`);
+          sfx.discover();
+          fx.burst(ant.pos, 40, { color: B.accent, speed: 7, life: 1.1, size: 0.5, gravity: -3, up: ant.n });
+          checkpoint = { p: ant.pos.clone(), n: ant.n.clone(), f: ant.f.clone() };
+          refreshStats(); checkUnlocks();
+          if (n === B.discoveries.length) setTimeout(() => hud.toast(`🏆 100% ${B.name}! You found everything here. Try another world →`, 6), 1200);
+        }
+      }
+
+      // Gateways
+      let inGate = null;
+      for (const g of cur.gates) if (g.p.distanceTo(ant.pos) < g.r) inGate = g;
+      const sec = B.secret; // the yellow circle on the robo-vac
+      if (!inGate && sec && ant.grounded && ant.surfacePrim === sec.prim) {
+        sec.getPos(_sp);
+        if (Math.hypot(ant.pos.x - _sp.x, ant.pos.z - _sp.z) < sec.r) inGate = sec;
+      }
+      if (!inGate) gateArmed = true;
+      if (inGate && gateArmed) {
+        if (gateT === 0) sfx.gate();
+        gateT += dt;
+        hud.gate(Math.min(1, gateT / 1.3), inGate === sec ? `GETTING SUCKED IN → ${inGate.label} ???` : `SQUEEZING THROUGH → ${inGate.label}`);
+        if (gateT >= 1.3) { hud.gate(null); gateT = 0; travel(inGate.to); return; }
+      } else if (gateT > 0) { gateT = 0; hud.gate(null); }
+
+      // Sniff
+      sniffCD -= dt;
+      if (input.pressed('KeyQ') && sniffCD <= 0) {
+        sniffCD = colonyLevel().blessing ? 1.2 : 4;
+        ant.sniffGlow = 1;
+        sfx.sniff();
+        if (!sniffRing) { sniffRing = makeRing(B.accent, 0.9, 1); }
+        sniffRing.material.color.set(B.accent);
+        scene.add(sniffRing);
+        sniffRing.position.copy(ant.pos);
+        sniffRing.quaternion.setFromUnitVectors(UPY, ant.n);
+        sniffT = 0;
+        const left = B.discoveries.filter((d) => !d.found).sort((a, b) => a.cur.distanceTo(ant.pos) - b.cur.distanceTo(ant.pos));
+        if (!left.length) hud.toast('👃 Nothing left to sniff out here. 100%! Try another world.', 4);
+        else {
+          for (const d of left.slice(0, 3)) d.revealed = t + 25;
+          fact('sniff', '👃 Sniffed out the nearest secrets. Check the compass up top: the number is real-world distance.');
+        }
+      }
+
+    } else if (player.mode === 'wrapped') {
+      // stuck in silk: wiggle in place
+      ant.vel.set(0, 0, 0);
+      ant.walk += dt * (struggle ? 2 + struggle.meter * 20 : 0); ant.speed01 = 0.4;
+      ant.syncMesh(dt);
+      if (cocoon && struggle) {
+        const k = Math.min(1, struggle.t / 0.6), w = 1 + Math.sin(t * 40) * 0.04 * struggle.meter;
+        cocoon.position.copy(ant.pos).addScaledVector(ant.n, 0.12);
+        cocoon.quaternion.copy(ant.parts.root.quaternion);
+        cocoon.scale.set(0.55 * k * w, 0.45 * k, 0.95 * k * w);
+      }
+    } else if (player.mode === 'grabbed') {
+      // carried off toward the nest in the bird's talons
+      const k = Math.min(1, struggle.t / struggle.limit), e = k * k * (3 - 2 * k);
+      _sp.copy(grab.nest).y += 30;
+      ant.pos.lerpVectors(grab.start, _sp, e).y += Math.sin(k * Math.PI) * 25;
+      ant.n.set(0, 1, 0); ant.f.copy(grab.dir); ant.vel.set(0, 0, 0); ant.grounded = false;
+      ant.walk += dt * 14; ant.speed01 = 0.7;
+      ant.syncMesh(dt);
+      hazards.carry(ant.pos, grab.dir);
+      hud.surface(`ALT ${Math.round(ant.pos.y * 0.5)} cm · IN A BIRD 😱`);
     }
+    if (struggle) updateStruggle(dt);
+
+    // Your colony: deliver food, heal, safe zone
+    player.safe = !!home && home.isOn(ant.pos, 7);
+    if (home && player.mode === 'free' && home.isOn(ant.pos, 2)) {
+      if (player.carry.length) deliver();
+      if (player.hearts < player.maxHearts) { player.hearts = player.maxHearts; sfx.heal(); hud.toast('❤️ Hearts refilled. Home sweet hill.', 2, true); }
+      fact('home', '🏠 This is YOUR colony. Nothing can attack you here, and it heals you. Bring food to level it up.');
+    }
+
+    // Critters with opinions
+    spider?.update(dt);
+    rival?.update(dt);
+    home?.update(dt, escortTargets());
+    powers.update(dt, input);
 
     // Hazards
     camera.getWorldDirection(_dir);
-    const reason = hazards.update(dt, ant, world, !save.opts.chill, _dir);
-    if (reason) die(reason);
+    const ev = hazards.update(dt, ant, world, { enabled: !save.opts.chill && player.mode === 'free', ghost: player.ghostT > 0, safe: player.safe || player.mode !== 'free', view: _dir });
+    if (ev && state === 'play') {
+      if (player.armorT > 0) { if (ev.grab) hazards.release(); sfx.armor(); hud.toast('🛡️ BLOCKED by your gold armor!', 2, true); }
+      else if (ev.kill) die(ev.kill);
+      else if (ev.hurt) hurt(1, hazards.target, ev.hurt);
+      else if (ev.grab) startGrab();
+    }
+    hud.hearts(player.hearts, player.maxHearts, player.invulnT > 0);
+    updateCarryVisual();
   } else if (state === 'dead') {
     deadT += dt;
     ant.squash = Math.min(1, deadT * 8);
     ant.syncMesh(dt);
-    hazards.update(dt, ant, world, false);
+    hazards.update(dt, ant, world, { enabled: false, safe: true });
+    spider?.update(dt); rival?.update(dt); home?.update(dt, []); powers.update(dt, input);
     if (deadT > 1.9) respawn();
   } else if (state === 'photo') {
     ant.syncMesh(dt);
@@ -504,9 +836,12 @@ function updateCamera(dt) {
   _f.normalize();
   _tgt.copy(ant.pos).addScaledVector(camUp, 0.75);
   _dir.copy(_f).multiplyScalar(-Math.cos(camPitch)).addScaledVector(camUp, Math.sin(camPitch)).normalize();
+  // pull back while you're wrapped / carried so you can see what's happening
+  const wantPull = state === 'play' && player.mode !== 'free' ? 1 : 0;
+  wrapPull += (wantPull - wrapPull) * (1 - Math.exp(-dt * 3));
   // pull the camera in if something is between it and the ant
-  let dist = camDist;
-  const hit = world.raycast(_tgt, _dir, camDist + 0.5);
+  let dist = camDist + wrapPull * Math.max(0, 13 - camDist);
+  const hit = world.raycast(_tgt, _dir, dist + 0.5);
   if (hit >= 0) dist = Math.max(0.7, hit - 0.45);
   _des.copy(_tgt).addScaledVector(_dir, dist);
   camera.position.lerp(_des, 1 - Math.exp(-dt * 16));
@@ -531,6 +866,10 @@ function updateCompass() {
     if (d.found) markers.push({ bearing: bearing(d.cur), cls: 'poi done', html: '✓' });
     else if (d.revealed > t || dist < 110) markers.push({ bearing: bearing(d.cur), cls: 'poi', html: `?<small>${Math.round(dist * 0.5)}cm</small>` });
   }
+  const cm = (p) => `${Math.round(p.distanceTo(ant.pos) * 0.5)}cm`;
+  if (home) markers.push({ bearing: bearing(home.p), cls: 'home' + (player.carry.length && (t * 2.5) % 1 < 0.5 ? ' pulse' : ''), html: `🏠<small>${cm(home.p)}</small>` });
+  if (rival && rival.hostile && !save.opts.chill) markers.push({ bearing: bearing(rival.p), cls: 'rival', html: `⚠️<small>${rival.info.name}</small>` });
+  if (spider?.chasing && (t * 3) % 1 < 0.7) markers.push({ bearing: bearing(spider.pos), cls: 'spider', html: `🕷️<small>${cm(spider.pos)}</small>` });
   hud.compass(heading, markers);
 }
 
@@ -565,13 +904,14 @@ function frame(now) {
 function progressHTML(id) {
   const T = save.totals[id];
   const d = save.disc[id].length, c = save.crumbs[id].length;
-  const label = id === 'tree' ? 'honeydew' : id === 'street' ? 'sugar' : 'crumbs';
+  const label = BIOMES[id].label;
   return `<div class="prog"><span>✦ ${d}/${T ? T.d : BIOMES[id].finds} finds</span><span>◆ ${c}${T ? '/' + T.c : ''} ${label}</span>${save.visited.includes(id) ? '' : '<span>unexplored</span>'}</div>`;
 }
 function buildBiomeCards(container, onPick, highlight) {
   container.innerHTML = '';
   for (const id of BIOME_IDS) {
     const bi = BIOMES[id];
+    if (bi.hidden && !save.visited.includes(id)) continue; // secret until found
     const el = document.createElement('button');
     el.className = `card b-${id}` + (id === highlight ? ' sel' : '');
     el.innerHTML = `<div class="emoji">${bi.emoji}</div><div class="name">${bi.title}</div><div class="desc">${bi.desc}</div>${progressHTML(id)}` + (cur && cur.id === id && state === 'pause' ? '<div class="here">YOU ARE HERE</div>' : '');
@@ -587,12 +927,15 @@ function buildMenu() {
     const ok = skinUnlocked(id);
     const el = document.createElement('button');
     el.className = 'skin' + (save.skin === id ? ' sel' : '') + (ok ? '' : ' locked');
-    el.innerHTML = `<i style="background:${s.swatch}"></i>${s.name}${ok ? '' : ` <small>🔒 ${s.unlock.text}</small>`}`;
+    const pw = POWERS[id];
+    el.innerHTML = `<i style="background:${s.swatch}"></i><span>${s.name}${ok ? '' : ` <small>🔒 ${s.unlock.text}</small>`}<small class="pw">${pw.icon} ${pw.name} · ${pw.desc}</small></span>`;
     el.onclick = () => {
       if (!ok) { el.animate([{ transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], 200); return; }
       save.skin = id; persist();
       const keep = { p: ant.pos.clone(), n: ant.n.clone(), f: ant.f.clone() };
       ant.setSkin(id); ant.place(keep.p, keep.n, keep.f); ant.grounded = true;
+      player.ghostT = 0; ant.setAlpha(1); powers.reset();
+      rival?.refresh(); home?.reskin(id);
       buildMenu();
     };
     skins.appendChild(el);
@@ -610,7 +953,7 @@ function start() {
   $('menu').classList.add('hidden');
   hud.show(true);
   if (input.isTouch) $('touch').classList.remove('hidden');
-  const go = () => { state = 'play'; if (input.wantLock) canvas.requestPointerLock?.(); };
+  const go = () => { state = 'play'; if (input.wantLock) canvas.requestPointerLock?.()?.catch?.(() => {}); };
   if (!cur || cur.id !== selectedBiome) { state = 'travel'; $('fade').classList.add('on'); setTimeout(() => { loadBiome(selectedBiome); $('fade').classList.remove('on'); go(); }, 380); }
   else { sfx.ambience(cur.id); go(); }
   if (!save.facts.includes('intro')) {
@@ -633,13 +976,26 @@ function pause() {
     <div><b>${totalFinds()}</b>discoveries</div>
     <div><b>${totalCrumbs()}</b>goodies collected</div>
     <div><b>${S.deaths}</b>times squished</div>
-    <div><b>${Math.floor(S.time / 60)}m ${Math.floor(S.time % 60)}s</b>explored</div>`;
+    <div><b>${Math.floor(S.time / 60)}m ${Math.floor(S.time % 60)}s</b>explored</div>
+    <div><b>${save.raided.length}</b>colonies raided</div>`;
+  const L = colonyLevel(), next = LEVELS[L.lv], food = save.colonyFood;
+  const prog = next ? (food - L.food) / (next.food - L.food) : 1;
+  $('colony-panel').innerHTML = `
+    <div><b>LV ${L.lv}</b>colony level</div>
+    <div><b>${population(food).toLocaleString()}</b>ants</div>
+    <div><b>${food}</b>food delivered</div>
+    <div><b>${player.maxHearts} ❤</b>hearts</div>
+    <div><b>${L.carry}</b>carry capacity</div>
+    <div><b>${L.escorts}</b>soldier escorts</div>
+    <div class="next">${next ? `Next: <b>LV ${next.lv}</b> at ${next.food} food (${next.food - food} to go): ${next.perk}` : '<b>MAX LEVEL</b> Queen\'s Blessing is active: super-fast sniff and fast healing.'}
+      <div class="bar"><i style="width:${(prog * 100).toFixed(0)}%"></i></div>
+      ${player.carry.length ? `🎒 You're carrying ${player.carry.length} food. Walk onto your 🏠 hill to deliver it.` : ''}</div>`;
   $('pause').classList.remove('hidden');
 }
 function resume() {
   $('pause').classList.add('hidden');
   state = 'play';
-  if (input.wantLock) canvas.requestPointerLock?.();
+  if (input.wantLock) canvas.requestPointerLock?.()?.catch?.(() => {});
 }
 $('resume').onclick = resume;
 $('to-menu').onclick = () => {
@@ -667,6 +1023,7 @@ function togglePhoto() {
 // ── Boot ──────────────────────────────────────────────────────────────────
 // canvas textures use the Bungee web font, so give it a moment to arrive
 await Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1500))]);
+applyPerks(); player.hearts = player.maxHearts;
 const auto = params.get('play');
 loadBiome(BIOMES[auto] ? auto : selectedBiome);
 buildMenu();
@@ -683,4 +1040,6 @@ requestAnimationFrame(frame);
 window.sixlegs = {
   get state() { return state; }, get cur() { return cur; }, get ant() { return ant; }, world, camera, renderer, travel, save: () => save,
   input, camF, get hazards() { return hazards; }, update: (dt) => update(dt), render: () => composer.render(),
+  player, powers, G, get spider() { return spider; }, get rival() { return rival; }, get home() { return home; },
+  hurt, deliver, addFood, startGrab, colonyLevel, migrate, die,
 };
