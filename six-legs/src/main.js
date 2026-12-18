@@ -65,7 +65,12 @@ function migrate(s) {
   return out;
 }
 let save = blankSave();
-try { save = migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch { /* fresh save */ }
+let freshSave = true;
+try { const raw = localStorage.getItem(SAVE_KEY); if (raw) { save = migrate(JSON.parse(raw)); freshSave = false; } } catch { /* fresh save */ }
+// First run on a phone or a low-end machine: start in the light preset (toggle in the menu).
+if (freshSave && (matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4)) {
+  save.opts.hq = false; save.opts.tilt = false;
+}
 let saveDirty = false;
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } saveDirty = false; };
 setInterval(() => { if (saveDirty) persist(); }, 3000);
@@ -148,6 +153,12 @@ let struggle = null;  // { kind, t, limit, meter, gain, title }
 let grab = null;      // bird carry path
 let cocoon = null;
 let wrapPull = 0, fullToastT = 0;
+let hitstop = 0;         // brief freeze on big hits
+let calmT = 0;           // seconds since anything was attacking you (tips wait for calm)
+const pendingTips = [];
+let goalT = 0;
+let lock = null, lockMark = null; // lock-on: { ref } of a target, + its reticle
+let trailT = 0;
 
 // camera rig
 const camF = new THREE.Vector3(0, 0, -1);
@@ -168,11 +179,17 @@ const G = {
   get hazards() { return hazards; }, get spider() { return spider; },
   // can anything attack you right now?
   canBeAttacked: () => state === 'play' && player.mode === 'free' && player.ghostT <= 0 && !player.safe && !save.opts.chill,
-  targets: () => targets(), hurt: (...a) => hurt(...a), fact: (k, m) => fact(k, m),
+  targets: () => targets(), hurt: (...a) => hurt(...a), fact: (k, m, u) => fact(k, m, u),
+  hitStop: (s) => { hitstop = Math.max(hitstop, s); },
+  get lowQ() { return !save.opts.hq; },
+  carryCap: () => colonyLevel().carry,
+  deliver: (via, at) => deliver(via, at),
+  lockTarget: () => lockTarget(),
   startWrap: (sp) => startWrap(sp), endWrap: (ok) => endWrap(ok), escapeGrab: (how) => endGrab(true, how),
   addFood: (n) => addFood(n), markDirty: () => { saveDirty = true; },
 };
 const powers = new Powers(G);
+const MASH = input.isTouch ? 'TAP MASH' : 'MASH SPACE';
 
 // ── Biome loading ─────────────────────────────────────────────────────────
 function disposeScene(s) {
@@ -196,7 +213,7 @@ function loadBiome(id, from = null) {
     scene.remove(ant.parts.root);
     disposeScene(scene);
   }
-  spider = rival = home = null; cocoon = null;
+  spider = rival = home = null; cocoon = null; lock = null; lockMark = null;
   hud.clearMessages();
   scene = new THREE.Scene();
   renderPass.scene = scene;
@@ -347,10 +364,16 @@ function checkUnlocks() {
     }
   }
 }
-function fact(key, msg) {
+// One-time tips. They wait for a calm moment instead of piling up mid-fight
+// (urgent ones, like "RUN from the spider", show straight away).
+function fact(key, msg, urgent = false) {
   if (save.facts.includes(key)) return;
   save.facts.push(key); saveDirty = true;
-  hud.toast(msg, 5.5);
+  if (urgent) hud.toast(msg, 5, true);
+  else pendingTips.push(msg);
+}
+function underAttack() {
+  return player.mode !== 'free' || player.invulnT > 0 || !!spider?.chasing || !!(rival && rival.attackers().length);
 }
 
 // ── Colony level, food and hearts ─────────────────────────────────────────
@@ -376,7 +399,8 @@ function addFood(n) {
   save.colonyFood += n; saveDirty = true;
   checkLevelUp(before);
 }
-function deliver() {
+// via: 'home' (your hill), 'ally' (a friendly colony's mound) or 'courier' (a worker that tunnelled up to you)
+function deliver(via = 'home', at = null) {
   const n = player.carry.length;
   if (!n) return;
   const before = colonyLevel();
@@ -387,9 +411,11 @@ function deliver() {
   player.carry.length = 0;
   save.colonyFood += n; saveDirty = true;
   sfx.deliver();
-  fx.burst(home.p.clone().add(new THREE.Vector3(0, home.H + 1, 0)), 24, { color: cur.B.crumbColor, speed: 5, life: 0.9, size: 0.5, gravity: -4, up: UPY });
+  const burstAt = at ? at.clone() : home ? home.p.clone().add(new THREE.Vector3(0, home.H + 1, 0)) : ant.pos.clone();
+  fx.burst(burstAt, 24, { color: cur.B.crumbColor, speed: 5, life: 0.9, size: 0.5, gravity: -4, up: UPY });
   const next = LEVELS[colonyLevel().lv];
-  hud.toast(`🏠 +${n} food delivered! Colony: ${save.colonyFood}${next ? ` / ${next.food} for level ${next.lv}` : ' (MAX LEVEL)'}`, 3, true);
+  const how = via === 'ally' ? `🤝 The ${rival.info.name} colony hauls it home for you: +${n} food!` : via === 'courier' ? `🐜 Courier takes it home: +${n} food!` : `🏠 +${n} food delivered!`;
+  hud.toast(`${how} Colony: ${save.colonyFood}${next ? ` / ${next.food} for level ${next.lv}` : ' (MAX LEVEL)'}`, 3, true);
   updateCarryVisual(); refreshStats(); checkUnlocks();
   if (cur.crumbs.every((c) => c.got)) hud.toast(`✨ Every last ${cur.B.crumbLabel} in ${cur.B.name} delivered. Absolute legend.`, 5);
   checkLevelUp(before);
@@ -424,7 +450,74 @@ function settleCrumbs() {
 }
 
 // Everything bites/powers can hit: hostile guards, plus the spider when it's out of its web.
-function spiderTarget() { return { pos: spider.pos, kind: 'spider', hit: () => spider.hit() }; }
+function spiderTarget() { return { pos: spider.pos, kind: 'spider', ref: spider, hit: () => spider.hit() }; }
+
+// ── Lock-on (R / LT / tap an enemy) ───────────────────────────────────────
+function lockTarget() {
+  if (!lock) return null;
+  return targets().find((x) => x.ref === lock.ref) || null;
+}
+function setLock(tg) {
+  if (tg) { lock = { ref: tg.ref }; sfx.lock(); fact('lock', '🎯 Locked on! The camera tracks it, and bite, spit, dash and fire all aim at it. R again (or tap empty ground) to let go.'); }
+  else if (lock) { lock = null; sfx.lockOff(); }
+}
+// Best thing to lock: close, and near the middle of the screen.
+function pickLock() {
+  camera.getWorldDirection(_dir);
+  let best = null, score = 1e9;
+  for (const tg of targets()) {
+    _k.subVectors(tg.pos, camera.position);
+    const d = tg.pos.distanceTo(ant.pos);
+    if (d > 32) continue;
+    const ang = 1 - _k.normalize().dot(_dir); // 0 = dead centre
+    if (ang > 0.7) continue;                  // behind the camera / way off to the side
+    const sc = d + ang * 60;
+    if (sc < score) { score = sc; best = tg; }
+  }
+  return best;
+}
+input.onTap = (x, y) => {
+  if (state !== 'play') return;
+  let best = null, bd = 70;
+  for (const tg of targets()) {
+    _k.copy(tg.pos).project(camera);
+    if (_k.z > 1) continue;
+    const sx = (_k.x * 0.5 + 0.5) * innerWidth, sy = (-_k.y * 0.5 + 0.5) * innerHeight;
+    const d = Math.hypot(sx - x, sy - y);
+    if (d < bd) { bd = d; best = tg; }
+  }
+  setLock(best);
+};
+function updateLock(dt) {
+  if (input.pressed('KeyR')) {
+    if (lock) setLock(null);
+    else { const tg = pickLock(); if (tg) setLock(tg); else sfx.denied(); }
+  }
+  let tg = lockTarget();
+  if (lock && (!tg || tg.pos.distanceTo(ant.pos) > 42 || state !== 'play')) { setLock(null); tg = null; } // KO'd, gone or too far
+  if (!lockMark) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.strokeStyle = '#ff2f5b'; g.lineWidth = 9; g.beginPath(); g.arc(64, 64, 44, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#ff2f5b';
+    for (let i = 0; i < 4; i++) { g.save(); g.translate(64, 64); g.rotate((i * Math.PI) / 2); g.beginPath(); g.moveTo(0, -30); g.lineTo(-11, -58); g.lineTo(11, -58); g.fill(); g.restore(); }
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+    lockMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, depthWrite: false, transparent: true, fog: false }));
+    lockMark.renderOrder = 20;
+  }
+  if (!tg) { lockMark.parent?.remove(lockMark); return; }
+  if (!lockMark.parent) scene.add(lockMark);
+  const big = tg.kind === 'spider';
+  lockMark.position.copy(tg.pos).addScaledVector(UPY, big ? 2.5 : 0.9);
+  const s = (big ? 4.5 : 2.2) * (1 + Math.sin(t * 8) * 0.08);
+  lockMark.scale.set(s, s, 1);
+  lockMark.material.rotation += dt * 1.5;
+  // swing the camera round to keep it in view
+  if (player.mode === 'free') {
+    _k.subVectors(tg.pos, ant.pos).addScaledVector(ant.n, -_k.dot(ant.n));
+    if (_k.lengthSq() > 1) camF.lerp(_k.normalize(), 1 - Math.exp(-dt * 5));
+  }
+}
 function targets() {
   const out = rival ? rival.targets() : [];
   if (spider && spider.state !== 'web' && spider.state !== 'return') out.push(spiderTarget());
@@ -446,7 +539,7 @@ function hurt(n, from, reason) {
   if (player.invulnT > 0) return false;
   player.hearts = Math.max(0, player.hearts - n);
   player.invulnT = 1.2; player.regenT = 0;
-  sfx.hurt(); hud.hurtFlash(); shake = Math.max(shake, 0.35);
+  sfx.hurt(); hud.hurtFlash(); shake = Math.max(shake, 0.35); hitstop = Math.max(hitstop, 0.05);
   if (from) { // knockback
     _k.subVectors(ant.pos, from).addScaledVector(ant.n, -_k.dot(ant.n));
     if (_k.lengthSq() < 1e-4) _k.copy(ant.f).negate();
@@ -462,7 +555,7 @@ function hurt(n, from, reason) {
 // ── Spider wrap / bird grab: mash SPACE ───────────────────────────────────
 function startWrap() {
   player.mode = 'wrapped';
-  struggle = { kind: 'wrap', t: 0, limit: 3, meter: 0, gain: 0.085, title: '🕸️ WRAPPED! MASH SPACE!' };
+  struggle = { kind: 'wrap', t: 0, limit: 3, meter: 0, gain: 0.085, title: `🕸️ WRAPPED! ${MASH}!` };
   ant.vel.set(0, 0, 0);
   setCocoon(true);
   sfx.hiss(); shake = Math.max(shake, 0.4);
@@ -480,7 +573,7 @@ function endWrap(escaped) {
 }
 function startGrab() {
   player.mode = 'grabbed';
-  struggle = { kind: 'grab', t: 0, limit: 3.6, meter: 0, gain: 0.075, title: '🦅 GRABBED! MASH SPACE!' };
+  struggle = { kind: 'grab', t: 0, limit: 3.6, meter: 0, gain: 0.075, title: `🦅 GRABBED! ${MASH}!` };
   const nest = cur.B.nest ? cur.B.nest.clone() : ant.pos.clone().add(new THREE.Vector3(0, 150, 0));
   const dir = new THREE.Vector3(nest.x - ant.pos.x, 0, nest.z - ant.pos.z);
   if (dir.lengthSq() < 1) dir.copy(ant.f).setY(0);
@@ -489,7 +582,7 @@ function startGrab() {
   ant.vel.set(0, 0, 0); ant.grounded = false;
   sfx.screech(); shake = Math.max(shake, 0.5);
   hud.warn(null);
-  if (ant.skin === 'fire') fact('burnfree', '🔥 Tip: as a Fire ant, press F while grabbed to burn yourself free instantly.');
+  if (ant.skin === 'fire') fact('burnfree', '🔥 Tip: as a Fire ant, press F while grabbed to burn yourself free instantly.', true);
 }
 function endGrab(escaped, how) {
   if (player.mode !== 'grabbed') return;
@@ -585,6 +678,38 @@ const _move = new THREE.Vector3(), _r = new THREE.Vector3(), _q = new THREE.Quat
 const _dir = new THREE.Vector3(), _tgt = new THREE.Vector3(), _des = new THREE.Vector3(), _f = new THREE.Vector3();
 const UPY = new THREE.Vector3(0, 1, 0);
 const _sp = new THREE.Vector3();
+
+// While you carry food, glowing pheromone dots drift off toward your hill.
+function pheromoneTrail(dt) {
+  trailT -= dt;
+  if (trailT > 0) return;
+  trailT = 0.18;
+  _sp.subVectors(home.p, ant.pos).addScaledVector(ant.n, -_sp.dot(ant.n));
+  if (_sp.lengthSq() < 30) return;
+  _sp.normalize();
+  const k = 1.5 + Math.random() * 4;
+  const p = ant.pos.clone().addScaledVector(_sp, k).addScaledVector(ant.n, 0.15);
+  fx.burst(p, 1, { color: '#c6ff3d', speed: 1.2, life: 1.1, size: 0.45, gravity: 0, up: _sp.clone().multiplyScalar(2), spread: 0.15 });
+}
+
+// What should you do next? First match wins.
+function currentGoal() {
+  const B = cur.B, L = colonyLevel(), next = LEVELS[L.lv], n = player.carry.length, cap = L.carry;
+  const found = B.discoveries.filter((d) => d.found).length, total = B.discoveries.length;
+  if (player.mode === 'wrapped') return { text: `🕸️ ${MASH} to break the silk!`, urgent: true };
+  if (player.mode === 'grabbed') return { text: ant.skin === 'fire' ? `🦅 ${MASH}, or ${input.isTouch ? 'POWER' : 'F'} to burn free!` : `🦅 ${MASH} to wriggle free!`, urgent: true };
+  if (spider?.chasing) return { text: '🕷️ Sprint away, or turn and stun it (E / F)!', urgent: true };
+  if (rival?.attackers().length) return { text: `⚔️ Guards! Bite first (E) or run. They rear up before they bite.`, urgent: true };
+  if (n >= cap) return { text: home?.courier ? '🐜 Hand your food to the courier!' : `🎒 FULL! Take ${n} food home to 🏠${rival && !rival.hostile ? ' (or an ally)' : ''}`, urgent: false };
+  if (n >= 5) return { text: `🏠 Deliver ${n} food to your colony (follow the green dots)`, urgent: false };
+  if (L.lv < 2) return { text: `🍞 Collect food and bring it home: ${save.colonyFood + n}/10`, urgent: false };
+  if (found < Math.min(3, total)) return { text: `✦ Follow a light beam to a discovery (${found}/${total})`, urgent: false };
+  if (rival?.hostile && !save.opts.chill) return { text: `⚠️ Raid the ${rival.info.name} colony: KO guards (${rival.kos}/8)`, urgent: false };
+  if (cur.id === 'house' && !save.visited.includes('dustbin')) return { text: '🌀 Psst… ride the yellow circle on the robo-vac', urgent: false };
+  if (found < total) return { text: `✦ Find every secret here (${found}/${total}) · Q sniffs them out`, urgent: false };
+  if (next) return { text: `👑 Grow your colony to LV${next.lv}: ${save.colonyFood + n}/${next.food} food`, urgent: false };
+  return { text: '🌍 Explore another world (Esc → map)', urgent: false };
+}
 
 // Timers: invulnerability, armor, ghost, slow heart regen.
 function tickPlayer(dt) {
@@ -751,16 +876,28 @@ function update(dt) {
 
     // Your colony: deliver food, heal, safe zone
     player.safe = !!home && home.isOn(ant.pos, 7);
+    if (rival && !rival.hostile && player.mode === 'free' && player.carry.length && rival.isOn(ant.pos)) {
+      deliver('ally', rival.p.clone().add(new THREE.Vector3(0, 11, 0)));
+      fact('ally', `🤝 Allied colonies take your food home for you. Handy when your own hill is far away.`);
+    }
+    if (home && player.mode === 'free' && player.carry.length) pheromoneTrail(dt);
     if (home && player.mode === 'free' && home.isOn(ant.pos, 2)) {
       if (player.carry.length) deliver();
       if (player.hearts < player.maxHearts) { player.hearts = player.maxHearts; sfx.heal(); hud.toast('❤️ Hearts refilled. Home sweet hill.', 2, true); }
       fact('home', '🏠 This is YOUR colony. Nothing can attack you here, and it heals you. Bring food to level it up.');
     }
 
+    // Tips wait for a calm moment; the goal line always says what to do next
+    calmT = underAttack() ? 0 : calmT + dt;
+    if (pendingTips.length && calmT > 2.5 && hud.toastIdle && !struggle) hud.toast(pendingTips.shift(), 5.5);
+    goalT -= dt;
+    if (goalT <= 0) { goalT = 0.3; const g = currentGoal(); hud.goal(g.text, g.urgent); }
+
     // Critters with opinions
     spider?.update(dt);
     rival?.update(dt);
     home?.update(dt, escortTargets());
+    updateLock(dt);
     powers.update(dt, input);
 
     // Hazards
@@ -877,8 +1014,9 @@ function updateCompass() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  let dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (hitstop > 0) { hitstop -= dt; dt *= 0.06; } // a few frames of near-freeze sells a big hit
   input.beginFrame();
 
   if (input.pressed('KeyM')) { const m = sfx.toggleMute(); hud.toast(m ? '🔇 muted' : '🔊 sound on', 1.5); }
@@ -1041,5 +1179,6 @@ window.sixlegs = {
   get state() { return state; }, get cur() { return cur; }, get ant() { return ant; }, world, camera, renderer, travel, save: () => save,
   input, camF, get hazards() { return hazards; }, update: (dt) => update(dt), render: () => composer.render(),
   player, powers, G, get spider() { return spider; }, get rival() { return rival; }, get home() { return home; },
-  hurt, deliver, addFood, startGrab, colonyLevel, migrate, die,
+  get hitstop() { return hitstop; }, get pendingTips() { return pendingTips; },
+  hurt, deliver, addFood, startGrab, colonyLevel, migrate, die, currentGoal, setLock, pickLock, get lock() { return lockTarget(); },
 };

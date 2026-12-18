@@ -133,6 +133,10 @@ export function createAudio() {
     deliver() { [523, 659, 784].forEach((f, i) => tone(f, 0.18, { type: 'triangle', vol: 0.09, delay: i * 0.05 })); },
     levelUp() { [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.45, { type: 'square', vol: 0.05, delay: i * 0.1 })); tone(2093, 1, { vol: 0.04, delay: 0.5 }); },
     heal() { [784, 988, 1175].forEach((f, i) => tone(f, 0.3, { vol: 0.06, delay: i * 0.08 })); },
+    windup() { tone(180, 0.38, { type: 'sawtooth', vol: 0.05, slide: 2.2 }); noise(0.3, { vol: 0.08, freq: 3000, type: 'bandpass', q: 4, slide: 1.5 }); },
+    dig() { noise(0.5, { vol: 0.25, freq: 250, slide: 0.5 }); tone(600, 0.15, { type: 'triangle', vol: 0.06, delay: 0.35 }); tone(900, 0.2, { type: 'triangle', vol: 0.06, delay: 0.45 }); },
+    lock() { tone(1400, 0.06, { type: 'square', vol: 0.04 }); tone(2100, 0.08, { type: 'square', vol: 0.04, delay: 0.06 }); },
+    lockOff() { tone(1400, 0.08, { type: 'square', vol: 0.03, slide: 0.5 }); },
     denied() { tone(160, 0.08, { type: 'square', vol: 0.03 }); },
   };
   return api;

@@ -12,8 +12,9 @@ export function createHud() {
     power: $('power'), powerRing: $('power-ring'), powerIco: $('power-ico'), powerName: $('power-name'), powerCd: $('power-cd'),
     charge: $('charge'), chargeFill: $('charge-fill'), inferno: $('inferno-cd'), bite: $('bite-chip'),
     struggle: $('struggle'), struggleTitle: $('struggle-title'), struggleFill: $('struggle-fill'), struggleTime: $('struggle-time'),
-    hurt: $('hurt'),
+    hurt: $('hurt'), goal: $('goal'), goalText: $('goal-text'), jump: $('t-jump'),
   };
+  let lastGoal = '';
   let lastHearts = '', lastCarry = '', lastPower = '';
   let cardTimer = 0, toastTimer = 0;
   const cardQueue = [];
@@ -96,12 +97,22 @@ export function createHud() {
     },
     // o: { title, meter 0..1, time 0..1 (left) } or null
     struggle(o) {
-      if (!o) { el.struggle.classList.add('hidden'); return; }
+      if (!o) { el.struggle.classList.add('hidden'); el.jump.classList.remove('mash'); el.jump.textContent = 'JUMP'; return; }
       el.struggle.classList.remove('hidden');
+      if (!el.jump.classList.contains('mash')) { el.jump.classList.add('mash'); el.jump.textContent = 'MASH!'; }
       el.struggleTitle.textContent = o.title;
       el.struggleFill.style.width = `${(o.meter * 100).toFixed(1)}%`;
       el.struggleTime.style.width = `${(o.time * 100).toFixed(1)}%`;
     },
+    goal(text, urgent = false) {
+      if (text === lastGoal) return;
+      lastGoal = text;
+      el.goalText.textContent = text;
+      el.goal.classList.toggle('urgent', urgent);
+      bump(el.goal);
+    },
+    // nothing on screen or queued: a good moment for a tip
+    get toastIdle() { return toastTimer <= 0 && !toastQueue.length; },
     hurtFlash() { el.hurt.classList.remove('on'); void el.hurt.offsetWidth; el.hurt.classList.add('on'); },
 
     // heading: radians clockwise from north (-Z). markers: [{bearing, cls, html}]
