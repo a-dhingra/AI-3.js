@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Raftor: solo whitewater on the Ganga, Colorado and Congo</title>
+<meta name="description" content="A first-person solo rafting experience in your browser. Pick a river, read the water, and stay upright.">
+<meta property="og:title" content="Raftor"><meta property="og:description" content="First-person solo rafting on the Ganga, Colorado and Congo."><meta property="og:image" content="img/hero.webp">
+<meta name="theme-color" content="#0b1512">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d4fae'/%3E%3Cpath d='M3 19q5-6 9 0t9 0 8 0' fill='none' stroke='%23f0ae08' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" as="image" href="img/hero.webp">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/"}}</script>
+</head>
+<body data-state="menu">
+<canvas id="view" tabindex="-1" aria-label="First-person view from the raft"></canvas>
+
+<div id="hud" aria-live="polite">
+  <div id="rapid"><h2 id="rapidName"></h2><p id="rapidNote"></p></div>
+  <div id="dash"><canvas id="chart" width="360" height="360" aria-hidden="true"></canvas><p aria-hidden="true"><b id="spd">0</b> km/h</p><p id="nxt" aria-hidden="true"></p><p id="dst" aria-hidden="true"></p></div>
+  <div id="tipBox"><p id="tip"></p><i><b id="hold"></b></i></div>
+</div>
+<div id="touch">
+  <div id="stick"><i></i></div>
+  <div class="tb"><button type="button" data-hold="lean:-1">Lean left</button><button type="button" data-hold="lean:1">Lean right</button><button id="climb" type="button" data-hold="act:1" hidden>Climb</button><button id="tView" type="button">View</button><button id="tPause" type="button">Pause</button></div>
+</div>
+<button id="rescue" type="button" hidden>Rescue line</button>
+
+<main id="menu" class="screen photo">
+  <header><h1>Raftor</h1><p>One raft, one paddle, nobody else. Choose your river.</p><div class="side"><label id="flashes" hidden><input id="flash" type="checkbox"> Lightning flashes</label><label class="detail">Detail <select id="quality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label></div></header>
+  <div class="pick"><div class="opts"><fieldset id="levels" class="choice"><legend>Level</legend>
+    <label><input type="radio" name="level" value="beginner" checked><span><b>Beginner</b> Room to recover between rapids</span></label>
+    <label><input type="radio" name="level" value="expert"><span><b>Expert</b> Bigger waves, back to back. Expect to swim</span></label>
+  </fieldset><fieldset id="moods" class="choice"><legend>Light and weather</legend>
+    <label><input type="radio" name="mood" value="day" checked><span><b>Day</b></span></label>
+    <label><input type="radio" name="mood" value="golden"><span><b>Golden hour</b></span></label>
+    <label><input type="radio" name="mood" value="storm"><span><b>Storm</b></span></label>
+  </fieldset></div><div id="rivers"></div></div>
+  <footer><p id="err" role="alert"></p></footer>
+</main>
+
+<section id="load" class="screen photo two"><div class="low"><h2 id="loadName"></h2><p><b id="loadLevel"></b> Building the river</p><div class="track"><div id="bar"></div></div></div></section>
+
+<section id="ready" class="screen veil"><div class="card">
+  <h2 id="readyName"></h2><p><b id="readyLevel" class="lv"></b><br><span id="readyPlace"></span><br><span id="readyFeel"></span></p>
+  <dl class="kb">
+    <div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>Paddle forward, back</dd></div>
+    <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Turn left, right</dd></div>
+    <div><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>Throw your weight left, right</dd></div>
+    <div><dt><kbd>V</kbd></dt><dd>First person or chase view</dd></div>
+    <div><dt>Mouse</dt><dd>Look around</dd></div>
+  </dl>
+  <dl class="tc">
+    <div><dt>Stick</dt><dd>Up and down to paddle, sideways to turn</dd></div>
+    <div><dt>Buttons</dt><dd>Lean, change view, climb back in</dd></div>
+    <div><dt>Drag</dt><dd>Look around</dd></div>
+  </dl>
+  <p class="hint">Hit waves bow first. If a wave lifts one side, lean towards that side. Sideways in a hole is how you swim.</p>
+  <div class="row"><button id="go" class="main" type="button">Push off</button><button id="back" type="button">Other rivers</button></div>
+</div></section>
+
+<section id="pause" class="screen veil"><div class="card"><h2>Paused</h2><p class="hint">V changes the view, H hides the chart, C centres your view, M mutes the sound.</p><div class="row"><button id="resume" class="main" type="button">Keep going</button><button id="retry" type="button" hidden></button><button id="restart" type="button">Start this river again</button><button id="quit" type="button">Other rivers</button></div></div></section>
+
+<section id="end" class="screen photo three"><div class="card"><div><h2 id="endTitle"></h2><b id="endLevel" class="lv"></b></div><p id="endStat"></p><ul id="endList"></ul><div class="row"><button id="again" class="main" type="button">Run it again</button><button id="other" type="button">Other rivers</button></div></div></section>
+
+<section id="nogl" class="screen veil"><div class="card"><h2>This browser can't draw the river</h2><p>Raftor needs WebGL 2. Turn on hardware acceleration in your browser settings, or open this page in a current version of Chrome, Edge, Firefox or Safari.</p></div></section>
+<noscript>Raftor needs JavaScript to run.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

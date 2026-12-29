@@ -1,7 +1,7 @@
 # AI-3.js ✦
 
-Six [three.js](https://threejs.org) apps where every model, texture, track, island and sound is generated in code:
-no asset files, no build step, no framework. Open `index.html` for a launcher gallery.
+Eight [three.js](https://threejs.org) apps with no build step and no framework. In the first six, every model, texture,
+track, island and sound is generated in code. Raftor and Lost-at-Sea also use image, model or audio files. Open `index.html` for a launcher gallery.
 
 | App | Folder | What it is |
 |---|---|---|
@@ -11,6 +11,8 @@ no asset files, no build step, no framework. Open `index.html` for a launcher ga
 | **Skyward** ✈️ | [`Plane Simulator/`](./Plane%20Simulator/) | Flight sim: five aircraft, an island with two airports, live 3D cockpits and five camera views. |
 | **Six Legs** 🐜 | [`six-legs/`](./six-legs/) | Open-world exploration as an ant: climb anything across three giant worlds. |
 | **This is Farta** 💨 | [`this-is-farta/`](./this-is-farta/) | First-person comedy survival: scavenge dodgy food in a ruined city and gas the zombies with the results. |
+| **Raftor** 🛶 | [`raftor/`](./raftor/) | Solo whitewater rafting on the Ganga, the Colorado and the Congo, in daylight, golden hour or a storm. |
+| **Lost-at-Sea** ⛵ | [`lost-at-sea/`](./lost-at-sea/) | Arcade survival in a small boat: supplies, wreckage, sea life and steadily worse weather. |
 
 Each folder has its own README with controls and an explanation of how it works.
 
@@ -23,8 +25,8 @@ python3 -m http.server 8000
 # or: npx serve .
 ```
 
-Then open http://localhost:8000 for the launcher, or go straight to an app's folder. three.js r170 loads from the
-jsDelivr CDN, so you need an internet connection but nothing to install.
+Then open http://localhost:8000 for the launcher, or go straight to an app's folder. three.js loads from the
+jsDelivr CDN (Raftor carries its own copy), so you need an internet connection but nothing to install.
 
 **Play online:** https://a-dhingra.github.io/AI-3.js/ (GitHub Pages, served from the `main` branch).
 
