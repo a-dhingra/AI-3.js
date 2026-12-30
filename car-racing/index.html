@@ -5,12 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Apex Rush</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%8F%81%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5.3.1/600.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5.3.1/800-italic.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow@5/400.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow@5/600.css" />
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
       }
     }
   </script>
@@ -21,80 +25,76 @@
   <!-- ── Main menu ─────────────────────────────────────────────────────── -->
   <div id="menu" class="overlay">
     <div class="menu-panel">
-      <h1>APEX <span>RUSH</span></h1>
-      <p class="sub">Pick a machine, pick a circuit, beat the field.</p>
-
-      <h2>Vehicle</h2>
-      <div id="vehicles" class="cards"></div>
-
-      <div class="row">
-        <div class="field">
-          <h2>Track</h2>
-          <div id="tracks" class="seg"></div>
+      <div class="menu-scroll">
+        <h1>Apex Rush</h1>
+        <section>
+          <h2>Vehicle</h2>
+          <div id="vehicles"></div>
+          <div id="carInfo"></div>
+        </section>
+        <section><h2>Track</h2><div id="tracks"></div></section>
+        <div class="choices">
+          <section><h2>Laps</h2><div id="laps" class="seg"></div></section>
+          <section><h2>Opponents</h2><div id="opponents" class="seg"></div></section>
+          <section><h2>Opponent skill</h2><div id="difficulty" class="seg"></div></section>
+          <section><h2>Opponent vehicles</h2><div id="field" class="seg"></div></section>
         </div>
       </div>
-      <div class="row">
-        <div class="field"><h2>Laps</h2><div id="laps" class="seg"></div></div>
-        <div class="field"><h2>Opponents</h2><div id="opponents" class="seg"></div></div>
-        <div class="field"><h2>AI skill</h2><div id="difficulty" class="seg"></div></div>
+      <div class="menu-foot">
+        <button id="startBtn" class="primary">Start race</button>
+        <details class="keys">
+          <summary>Controls</summary>
+          <dl>
+            <dt>W or ↑</dt><dd>Throttle</dd><dt>C</dt><dd>Change camera</dd>
+            <dt>S or ↓</dt><dd>Brake, reverse</dd><dt>R</dt><dd>Reset car</dd>
+            <dt>A D or ← →</dt><dd>Steer</dd><dt>M</dt><dd>Mute</dd>
+            <dt>Space</dt><dd>Handbrake</dd><dt>Esc</dt><dd>Pause</dd>
+          </dl>
+          <p>Gamepad: triggers for pedals, left stick to steer, A for handbrake, Y for camera, X to reset, Start to pause.</p>
+        </details>
       </div>
-      <div class="row">
-        <div class="field"><h2>Opponent cars</h2><div id="field" class="seg"></div></div>
-      </div>
-
-      <button id="startBtn" class="primary">START RACE ▸</button>
-      <p class="keys">
-        <kbd>W</kbd>/<kbd>↑</kbd> throttle · <kbd>S</kbd>/<kbd>↓</kbd> brake &amp; reverse · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> steer ·
-        <kbd>Space</kbd> handbrake · <kbd>Shift</kbd> nitro (earn it by drifting &amp; slipstreaming) · <kbd>C</kbd> camera · <kbd>R</kbd> reset car · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute<br />
-        Gamepads work too: RT/LT pedals, left stick steers, A handbrake, Y camera, X reset, Start pause.
-      </p>
     </div>
   </div>
 
   <!-- ── In-race HUD ───────────────────────────────────────────────────── -->
   <div id="hud" class="hidden">
     <div id="timing" class="panel">
-      <div class="big"><span class="label">POS</span> <b id="pos">1</b><small>/<span id="posOf">6</span></small></div>
-      <div class="big"><span class="label">LAP</span> <b id="lap">1</b><small>/<span id="lapOf">3</span></small></div>
-      <div class="times">
-        <div><span class="label">TIME</span> <span id="time">0:00.000</span></div>
-        <div><span class="label">LAST</span> <span id="last">--</span></div>
-        <div><span class="label">BEST</span> <span id="best">--</span></div>
-        <div><span class="label">RECORD</span> <span id="record">--</span></div>
-      </div>
+      <div id="roundel"><span id="pos">1</span><small>/<span id="posOf">6</span></small></div>
+      <div id="lapBox">Lap <b id="lap">1</b>/<span id="lapOf">3</span><span id="time">0:00.000</span></div>
+      <dl class="laps">
+        <dt>Last</dt><dd id="last">--</dd>
+        <dt>Best</dt><dd id="best">--</dd>
+        <dt>Record</dt><dd id="record">--</dd>
+      </dl>
     </div>
     <ol id="standings" class="panel"></ol>
     <canvas id="minimap" width="200" height="200" class="panel"></canvas>
     <div id="speedo" class="panel">
-      <div id="gear">N</div>
-      <div><span id="speed">0</span><span class="unit">km/h</span></div>
+      <span id="gear">N</span><span id="speed">0</span><span class="unit">km/h</span>
       <div id="rpm"><div id="rpmFill"></div></div>
-      <div class="nos"><span>NOS</span><div id="nitro"><div id="nitroFill"></div></div></div>
     </div>
-    <div id="boostTag"></div>
-    <div id="speedlines"></div>
     <div id="banner"></div>
-    <div id="wrongway">WRONG WAY</div>
+    <div id="wrongway">Wrong way</div>
     <div id="camLabel"></div>
   </div>
 
   <!-- ── Pause ─────────────────────────────────────────────────────────── -->
   <div id="pause" class="overlay hidden">
-    <div class="menu-panel small">
-      <h1>PAUSED</h1>
-      <button id="resumeBtn" class="primary">RESUME</button>
-      <button id="restartBtn">RESTART RACE</button>
-      <button id="quitBtn">MAIN MENU</button>
+    <div class="sheet">
+      <h1>Paused</h1>
+      <button id="resumeBtn" class="primary">Resume</button>
+      <button id="restartBtn">Restart race</button>
+      <button id="quitBtn">Main menu</button>
     </div>
   </div>
 
   <!-- ── Results ───────────────────────────────────────────────────────── -->
   <div id="results" class="overlay hidden">
-    <div class="menu-panel small">
-      <h1 id="resultTitle">FINISHED</h1>
+    <div class="sheet">
+      <h1 id="resultTitle">Finished</h1>
       <table id="resultTable"></table>
-      <button id="againBtn" class="primary">RACE AGAIN</button>
-      <button id="menuBtn">MAIN MENU</button>
+      <button id="againBtn" class="primary">Race again</button>
+      <button id="menuBtn">Main menu</button>
     </div>
   </div>
 
@@ -105,15 +105,14 @@
       <button data-key="ArrowRight">▶</button>
     </div>
     <div class="right">
-      <button data-key="ShiftLeft" class="sm nos">NOS</button>
-      <button data-key="Space" class="sm">DRIFT</button>
-      <button data-key="ArrowDown">BRAKE</button>
-      <button data-key="ArrowUp" class="gas">GAS</button>
+      <button data-key="Space" class="sm">Drift</button>
+      <button data-key="ArrowDown">Brake</button>
+      <button data-key="ArrowUp" class="gas">Gas</button>
     </div>
     <div class="top">
-      <button data-key="KeyC" class="sm">CAM</button>
-      <button data-key="KeyR" class="sm">RESET</button>
-      <button data-key="Escape" class="sm">II</button>
+      <button data-key="KeyC" class="sm">Cam</button>
+      <button data-key="KeyR" class="sm">Reset</button>
+      <button data-key="Escape" class="sm">Pause</button>
     </div>
   </div>
 

@@ -4,15 +4,16 @@
 // Every model is built from primitives and returned as:
 //   root    Group placed at the car's ground position, rotated to its heading
 //   body    Group inside root: everything that leans/rolls (not the wheels)
-//   wheels  [{ steer, spin, r, front }]: steer turns about Y, spin rolls about X
+//   wheels  [{ steer, spin, r, w, front }]: steer turns about Y, spin rolls about X.
+//           These are empty groups; WheelSet draws all cars' wheels in two draw calls
+//   tails   positions of the brake lights inside body, used for their glow
 //   rear    { x, z } of the rear wheels, used for skid marks
 //   tailMat emissive material of the brake lights (brightens when braking)
-//   flames  exhaust-flame meshes, shown while the nitro is burning (v2)
 //
 // Convention: the vehicle faces +Z, its left side is +X, ground is y = 0.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeByMaterial } from './merge.js';
 
 /**
  * Stats are in SI-ish arcade units:
@@ -23,37 +24,38 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
  *  wheelbase metres (sharper turning when shorter)
  *  radius    collision radius       cam     chase-camera scale (bigger vehicles sit the camera higher)
  *  eye       bonnet-camera height
+ *  engine    sound and gear count, a key of ENGINES in engines.js
  */
 export const VEHICLES = [
   {
     id: 'gt', name: 'Vortex GT', tag: 'Sports coupe', color: '#e63946',
     desc: 'The all-rounder: quick, stable, forgiving.',
     maxSpeed: 64, accel: 17, brake: 30, grip: 7.5, steer: 1.0, offroad: 0.45,
-    wheelbase: 2.7, radius: 1.3, cam: 1, eye: 1.12, build: buildCoupe,
+    wheelbase: 2.7, radius: 1.3, cam: 1, eye: 1.12, engine: 'flat6', build: buildCoupe,
   },
   {
     id: 'muscle', name: 'Thunder V8', tag: 'Muscle car', color: '#f4a261',
     desc: 'Brutal acceleration and a loose rear end. Loves to drift.',
     maxSpeed: 67, accel: 21, brake: 24, grip: 5.2, steer: 0.95, offroad: 0.45,
-    wheelbase: 2.9, radius: 1.35, cam: 1.05, eye: 1.3, build: buildMuscle,
+    wheelbase: 2.9, radius: 1.35, cam: 1.05, eye: 1.3, engine: 'v8', build: buildMuscle,
   },
   {
     id: 'formula', name: 'Apex F-1', tag: 'Open-wheel racer', color: '#2a9df4',
     desc: 'Fastest on tarmac with huge grip, but hopeless off it.',
     maxSpeed: 76, accel: 22, brake: 38, grip: 9.5, steer: 0.9, offroad: 0.3,
-    wheelbase: 3.0, radius: 1.3, cam: 0.95, eye: 1.0, build: buildFormula,
+    wheelbase: 3.0, radius: 1.3, cam: 0.95, eye: 1.0, engine: 'v10', build: buildFormula,
   },
   {
     id: 'kart', name: 'Zip Kart', tag: 'Go-kart', color: '#8ac926',
     desc: 'Low top speed, but it changes direction instantly.',
     maxSpeed: 48, accel: 24, brake: 34, grip: 11, steer: 1.25, offroad: 0.4,
-    wheelbase: 1.5, radius: 1.0, cam: 0.8, eye: 1.3, build: buildKart,
+    wheelbase: 1.5, radius: 1.0, cam: 0.8, eye: 1.3, engine: 'twoStroke', build: buildKart,
   },
   {
     id: 'truck', name: 'Bruiser 4x4', tag: 'Monster truck', color: '#9b5de5',
     desc: 'Slow and heavy, but it barely notices the grass.',
     maxSpeed: 52, accel: 14, brake: 22, grip: 5.8, steer: 0.9, offroad: 0.88,
-    wheelbase: 2.9, radius: 1.7, cam: 1.45, eye: 2.55, build: buildTruck,
+    wheelbase: 2.9, radius: 1.7, cam: 1.45, eye: 2.55, engine: 'blownV8', build: buildTruck,
   },
 ];
 
@@ -76,7 +78,7 @@ const shared = {
   tyre: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 }),
   rim: new THREE.MeshStandardMaterial({ color: 0xc9ccd2, metalness: 1, roughness: 0.25 }),
   white: new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.4 }),
-  head: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d6, emissiveIntensity: 3 }),
+  head: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d6, emissiveIntensity: 1.5 }),
 };
 
 /** Build a vehicle model for the given spec and paint colour. */
@@ -84,23 +86,20 @@ export function buildVehicle(spec, color) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  // Clear-coated metallic paint: a glossy lacquer layer over a rougher metallic base.
-  const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.6, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06 });
+  const paint = new THREE.MeshStandardMaterial({ color, metalness: 0.55, roughness: 0.3 });
   const tailMat = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.5 });
   const mats = { ...shared, paint, tail: tailMat };
   const wheels = [];
+  const tails = [];
   let rear = { x: 0.8, z: -1.3 };
 
   const ctx = {
     mats,
     body,
+    tails,
     /** Box helper: size (w, h, l), centre (x, y, z), material, optional parent. */
     box(w, h, l, x, y, z, mat, parent = body) {
-      // Paint and glass panels get softly rounded edges so highlights roll over them.
-      const r = Math.min(w, h, l) * 0.3;
-      const soft = (mat === paint || mat === shared.glass) && r > 0.02;
-      const geo = soft ? new RoundedBoxGeometry(w, h, l, 2, Math.min(r, 0.14)) : new THREE.BoxGeometry(w, h, l);
-      const m = new THREE.Mesh(geo, mat);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), mat);
       m.position.set(x, y, z);
       m.castShadow = true;
       parent.add(m);
@@ -120,49 +119,62 @@ export function buildVehicle(spec, color) {
         steer.position.set(s * x, r, z);
         const spin = new THREE.Group();
         steer.add(spin);
-        const tyre = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 22), mats.tyre);
-        tyre.rotation.z = Math.PI / 2;
-        tyre.castShadow = true;
-        const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.62, r * 0.62, w + 0.02, 6), mats.rim);
-        rim.rotation.z = Math.PI / 2;
-        spin.add(tyre, rim);
         root.add(steer);
-        wheels.push({ steer, spin, r, front });
+        wheels.push({ steer, spin, r, w, front });
       }
       if (!front) rear = { x, z };
     },
   };
 
   spec.build(ctx);
-  root.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
-
-  // Exhaust flames: two additive cones behind the tail lights, hidden until the nitro fires.
-  const ex = ctx.exhaust ?? { x: 0.4, y: 0.4, z: -2 };
-  const flames = [];
-  for (const sx of ex.x > 0.05 ? [-1, 1] : [0]) {
-    const f = new THREE.Group();
-    f.position.set(sx * ex.x, ex.y, ex.z);
-    const outer = new THREE.Mesh(flameGeo, flameOuter);
-    const inner = new THREE.Mesh(flameGeo, flameInner);
-    inner.scale.setScalar(0.55);
-    f.add(outer, inner);
-    f.visible = false;
-    body.add(f);
-    flames.push(f);
-  }
-  return { root, body, wheels, rear, tailMat, paint, flames };
+  body.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  mergeByMaterial(body);
+  // Lamps and trim sit flush with the bodywork, so their shadows would never show.
+  const trim = new Set([mats.tail, mats.head, mats.rim, mats.white]);
+  for (const m of body.children) if (trim.has(m.material)) m.castShadow = false;
+  return { root, body, wheels, rear, tailMat, tails };
 }
 
-// Flame cone points backwards (-Z) from its base at the exhaust tip.
-const flameGeo = new THREE.ConeGeometry(0.13, 1, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.5);
-const flameOuter = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 1.2, 4.0), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-const flameInner = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.9, 1.5), transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+/** Draws every wheel of every car with two instanced meshes (tyres and rims). */
+export class WheelSet {
+  constructor(parent, cars) {
+    this.cars = cars;
+    const n = cars.reduce((sum, c) => sum + c.wheels.length, 0);
+    const make = (segments, mat, castShadow) => {
+      const geo = new THREE.CylinderGeometry(1, 1, 1, segments).rotateZ(Math.PI / 2); // axle along x
+      const mesh = new THREE.InstancedMesh(geo, mat, n);
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      parent.add(mesh);
+      return mesh;
+    };
+    this.tyres = make(22, shared.tyre, true);
+    this.rims = make(6, shared.rim, false);
+    this.m = new THREE.Matrix4();
+    this.s = new THREE.Vector3();
+  }
+
+  update() {
+    let i = 0;
+    for (const c of this.cars) {
+      c.root.updateMatrixWorld();
+      for (const { spin, r, w } of c.wheels) {
+        this.tyres.setMatrixAt(i, this.m.copy(spin.matrixWorld).scale(this.s.set(w, r, r)));
+        this.rims.setMatrixAt(i++, this.m.copy(spin.matrixWorld).scale(this.s.set(w + 0.02, r * 0.62, r * 0.62)));
+      }
+    }
+    this.tyres.instanceMatrix.needsUpdate = this.rims.instanceMatrix.needsUpdate = true;
+  }
+}
 
 // ── Individual models ────────────────────────────────────────────────────────
 function lights(c, x, y, zf, zr, w = 0.42) {
   if (zf != null) for (const s of [-1, 1]) c.box(w, 0.12, 0.05, s * x, y, zf, c.mats.head);
-  for (const s of [-1, 1]) c.box(w, 0.1, 0.05, s * x, y, zr, c.mats.tail);
-  c.exhaust ??= { x: Math.min(x, 0.45), y: Math.max(0.28, y - 0.3), z: zr - 0.04 };
+  for (const s of [-1, 1]) {
+    c.box(w, 0.1, 0.05, s * x, y, zr, c.mats.tail);
+    c.tails.push(new THREE.Vector3(s * x, y, zr));
+  }
 }
 
 function buildCoupe(c) {

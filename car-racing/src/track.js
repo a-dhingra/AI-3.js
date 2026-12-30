@@ -7,6 +7,7 @@
 //   • AI reads tangents and precomputed curvature to steer and plan braking
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
+import { mergeByMaterial } from './merge.js';
 
 export const TRACKS = {
   coastal: {
@@ -17,7 +18,7 @@ export const TRACKS = {
     points: [[0, -90], [80, -95], [140, -70], [160, -10], [130, 40], [70, 50], [40, 90], [60, 140], [0, 165],
              [-80, 150], [-130, 100], [-150, 20], [-120, -50], [-70, -85]],
     sky: [0x2f6fd0, 0xd6ecff], fog: 0xcfe6fb, ground: '#4c8a3b', groundDark: '#3d7330',
-    sun: { color: 0xfff1dc, intensity: 2.6, dir: [60, 100, 40] }, hemi: [0xbfe3ff, 0x4c6b3a, 1.0], clouds: 0.55,
+    sun: { color: 0xfff1dc, intensity: 2.6, dir: [60, 100, 40] }, hemi: [0xbfe3ff, 0x4c6b3a, 1.0],
     scenery: 'coastal',
   },
   canyon: {
@@ -28,7 +29,7 @@ export const TRACKS = {
     points: [[0, -110], [90, -100], [150, -40], [115, 15], [160, 80], [110, 140], [20, 115], [-40, 160],
              [-120, 130], [-105, 55], [-160, -10], [-110, -85]],
     sky: [0x2a1f5e, 0xffa86b], fog: 0xf0a878, ground: '#c99158', groundDark: '#b27c47',
-    sun: { color: 0xffc58a, intensity: 2.4, dir: [-80, 45, -60] }, hemi: [0xffc7a1, 0x6b4a2f, 1.0], clouds: 0.3,
+    sun: { color: 0xffc58a, intensity: 2.4, dir: [-80, 45, -60] }, hemi: [0xffc7a1, 0x6b4a2f, 1.0],
     scenery: 'canyon',
   },
 };
@@ -133,7 +134,7 @@ function noise(g, w, h, base, amount, rand) {
 }
 
 // ── Scene construction ───────────────────────────────────────────────────────
-/** Build all meshes for a track. Returns { group, lights, setLights(n, green) }. */
+/** Build all meshes for a track. Returns { group, lamps, setLights(n, green) }. */
 export function buildTrackScene(track, def) {
   const rand = rng(def.name.length * 97 + 13);
   const group = new THREE.Group();
@@ -231,13 +232,14 @@ export function buildTrackScene(track, def) {
   beam.castShadow = true;
   start.add(beam);
 
-  const lights = [];
+  const lights = [], lamps = [];
   for (let i = 0; i < 3; i++) {
     const mat = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2020, emissiveIntensity: 0 });
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), mat);
     bulb.position.set((i - 1) * 1.3, 6.3, -0.3);
     start.add(bulb);
     lights.push(mat);
+    lamps.push({ mat, pos: bulb.position.clone().setZ(-0.75).applyEuler(start.rotation).add(start.position) });
   }
   const lightBox = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 0.4), steel);
   lightBox.position.set(0, 6.3, 0);
@@ -289,7 +291,8 @@ export function buildTrackScene(track, def) {
   if (def.scenery === 'coastal') coastalScenery(group, track, rand);
   else canyonScenery(group, track, rand);
 
-  return { group, setLights };
+  mergeByMaterial(group);
+  return { group, lamps, setLights };
 }
 
 /** Random positions at least `gap` metres from the road. */

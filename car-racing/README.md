@@ -14,7 +14,7 @@ python3 -m http.server 8080
 # or: npx serve .
 ```
 
-Then open http://localhost:8080. three.js r170 loads from the jsDelivr CDN, so you need an internet connection but
+Then open http://localhost:8080. three.js r188 and the fonts load from the jsDelivr CDN, so you need an internet connection but
 nothing to install.
 
 ## Controls
@@ -25,7 +25,6 @@ nothing to install.
 | `S` / `↓` | LT | Brake, then reverse once stopped |
 | `A` `D` / `←` `→` | Left stick / D-pad | Steer |
 | `Space` | A | Handbrake (drift) |
-| `Shift` / `N` | LB / RB | **Nitro.** Fill the tank (gauge under the speedo) by drifting and slipstreaming |
 | `C` | Y | Cycle camera: chase, far chase, bonnet |
 | `R` | X | Reset the car onto the track |
 | `Esc` / `P` | Start | Pause |
@@ -44,7 +43,7 @@ On touch devices, on-screen steering, gas, brake and drift buttons appear.
 | **Bruiser 4x4** (monster truck) | Slowest on tarmac, but barely slowed off-road, so it can cut corners. |
 
 Each vehicle is a set of numbers in `src/vehicles.js`: `maxSpeed`, `accel`, `brake`, `grip`, `steer`, `offroad`,
-`wheelbase`. Edit them to retune a car, or copy an entry and a `build*` function to add a new one.
+`wheelbase`, `engine`. Edit them to retune a car, or copy an entry and a `build*` function to add a new one.
 
 ## Race options
 
@@ -69,9 +68,12 @@ car-racing/
     ├── vehicles.js   vehicle stats + procedural models
     ├── car.js        vehicle physics (shared by player and AI)
     ├── ai.js         AI driver: produces throttle/brake/steer like a human would
-    ├── effects.js    skid marks (instanced ring buffer) + smoke/dust puffs
+    ├── props.js      cones and barriers you can knock over (small rigid-body solver)
+    ├── effects.js    skid marks, smoke/dust puffs, brake and start light glow
+    ├── merge.js      bakes static meshes together to cut draw calls
     ├── input.js      keyboard + gamepad + touch, merged into analog controls
-    ├── audio.js      synthesised engine note and tyre squeal (Web Audio, no files)
+    ├── engines.js    petrol-engine synthesis: a different engine for each vehicle
+    ├── audio.js      sound mixer: engines, opponents passing, tyre squeal, impacts (Web Audio, no files)
     └── hud.js        menu builder, HUD, minimap, banners, results table
 ```
 
@@ -102,6 +104,30 @@ This is an arcade "bicycle model" in 2D. Velocity is split into a forward and a 
 - Physics runs in fixed 1/120 s sub-steps, so handling is the same at any frame rate.
 - **Car-to-car collisions** use two circles per car (front and rear) to approximate its length. Overlapping cars
   are pushed apart and exchange momentum.
+
+### Cones and barriers (`props.js`)
+
+Cones lead into each corner and barriers line the outside. Each is a small rigid body that sleeps until a car hits it,
+then tumbles, slides and comes to rest. Barriers cost you a little speed, cones almost none. Restarting puts them back.
+
+### Engine sounds (`engines.js`)
+
+Each engine is built from its exhaust pulses, one per cylinder firing, in that engine's real firing pattern. The pulses
+then pass through a throttle-controlled filter and fixed exhaust resonances. Revs follow road speed through the gears.
+
+| Vehicle | Engine | Redline | Gears |
+|---|---|---|---|
+| Vortex GT | Flat-six | 8,200 rpm | 6 |
+| Thunder V8 | Cross-plane V8 | 6,600 rpm | 5 |
+| Apex F-1 | V10 | 17,500 rpm | 7 |
+| Zip Kart | Two-stroke single | 13,500 rpm | 1 |
+| Bruiser 4x4 | Supercharged big-block V8 | 5,400 rpm | 3 |
+
+### Performance
+
+Static scenery and car bodies are merged into one mesh per material (`merge.js`). Wheels, props, smoke, skid marks and
+lamp glows are each drawn as instanced batches. A six-car race takes roughly 75 to 90 draw calls. The lamp glow uses
+additive sprites rather than full-screen bloom, which would be slow on integrated graphics.
 
 ### AI (`ai.js`)
 
