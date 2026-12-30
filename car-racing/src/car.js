@@ -8,7 +8,7 @@
 //   • tyres kill sideways velocity exponentially (rate = grip). Because the
 //     heading turns before the velocity catches up, the car slides a little in
 //     every corner. Lower grip or the handbrake make that slide a drift.
-//   • nitro (v2): a 0..1 tank. Drifting and slipstreaming fill it; burning it
+//   • nitro: a 0..1 tank. Drifting and slipstreaming fill it; burning it
 //     raises both acceleration and top speed.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';

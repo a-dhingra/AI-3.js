@@ -8,8 +8,9 @@
 // the same Car physics) → car-vs-car collisions → laps/positions → effects →
 // camera → HUD → render (through a bloom composer).
 //
-// v2: nitro (earned by drifting / slipstreaming), exhaust flames, collision
-// sparks, camera shake, speed lines, bloom and a sky with a sun and clouds.
+// Nitro (earned by drifting / slipstreaming), exhaust flames, collision
+// sparks, camera shake, speed lines, bloom, a sky with a sun and clouds, cones
+// and barriers to knock over, and a different petrol engine sound per vehicle.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -18,12 +19,14 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { TRACKS, Track, buildTrackScene } from './track.js';
-import { VEHICLES, vehicleById } from './vehicles.js';
+import { VEHICLES, WheelSet, vehicleById } from './vehicles.js';
 import { Car } from './car.js';
 import { AIDriver } from './ai.js';
-import { Effects } from './effects.js';
+import { Effects, Glow } from './effects.js';
+import { Props } from './props.js';
 import { createInput } from './input.js';
 import { RaceAudio } from './audio.js';
+import { ENGINES } from './engines.js';
 import * as hud from './hud.js';
 
 const { clamp, damp } = THREE.MathUtils;
@@ -43,16 +46,18 @@ const saveRecord = (t) => { try { localStorage.setItem(recordKey(), String(t)); 
 
 // ── Renderer / scene ─────────────────────────────────────────────────────────
 const canvas = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas }); // edges are smoothed by the composer's multisampled target
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; // reflections on car paint
+const room = new RoomEnvironment();
+room.position.y = 0; // three.js now lowers the room by default, which washes out the car paint
+scene.environment = pmrem.fromScene(room, 0.04).texture; // reflections on car paint
 scene.environmentIntensity = 0.35;
 scene.fog = new THREE.Fog(0xffffff, 180, 1100);
 
@@ -128,7 +133,7 @@ let race = null;
 let state = 'menu';
 let pausedFrom = null;
 let camMode = 0;
-const CAMS = ['CHASE', 'FAR CHASE', 'BONNET'];
+const CAMS = ['Chase', 'Far chase', 'Bonnet'];
 const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
 let camYaw = 0;
@@ -197,6 +202,10 @@ function buildRace() {
   race = {
     def, track, group, cars, player, drivers,
     effects: new Effects(group),
+    props: new Props(group, track),
+    wheels: new WheelSet(group, cars),
+    glow: new Glow(group, cars.length * 2 + ts.lamps.length),
+    lamps: ts.lamps,
     setLights: ts.setLights,
     raceTime: 0, countdown: 0, stage: 0,
     record: loadRecord(), rpm: 0, resultsT: 0,
@@ -214,6 +223,7 @@ function startRace() {
   hud.showScreen(null);
   hud.hideBanner();
   audio.start();
+  audio.setGrid(race.player.spec.engine, race.cars.filter((c) => !c.isPlayer).map((c) => c.spec.engine));
 }
 
 function toMenu() {
@@ -311,12 +321,12 @@ function checkLaps(c) {
     if (c.finished) {
       state = 'finished';
       const place = standings().indexOf(c) + 1;
-      hud.banner(place === 1 ? 'WINNER!' : `P${place}`, 2200);
+      hud.banner(place === 1 ? 'You won!' : `P${place}`, 2200);
       R.resultsT = 2.0;
     } else if (c.lapsDone === settings.laps - 1) {
-      hud.banner(isRecord ? 'FINAL LAP · NEW RECORD' : 'FINAL LAP', 1800, isRecord);
+      hud.banner(isRecord ? 'Final lap, new record' : 'Final lap', 1800, isRecord);
     } else {
-      hud.banner(`LAP ${c.lapsDone + 1}${isRecord ? ' · NEW RECORD' : ''}`, 1500, isRecord);
+      hud.banner(`Lap ${c.lapsDone + 1}${isRecord ? ', new record' : ''}`, 1500, isRecord);
     }
   }
 }
@@ -324,9 +334,12 @@ function checkLaps(c) {
 function gearbox(c) {
   const r = clamp(Math.abs(c.vf) / c.spec.maxSpeed, 0, 1);
   if (c.vf < -0.5) return { gear: 'R', rpm: 0.25 + r * 2.5 };
-  if (Math.abs(c.vf) < 0.5) return { gear: 'N', rpm: 0.1 + c.ctl.throttle * 0.7 };
-  const g = Math.min(5, Math.floor(r * 6));
-  return { gear: String(g + 1), rpm: 0.3 + 0.7 * (r * 6 - g) };
+  if (Math.abs(c.vf) < 0.5) return { gear: 'N', rpm: c.ctl.throttle * 0.75 };
+  // Within a gear, revs follow road speed; each upshift drops them less than the one before.
+  const G = ENGINES[c.spec.engine].gears;
+  const g = Math.min(G - 1, Math.floor(r * G));
+  const rev = (r * G) / (g + 1);
+  return { gear: String(g + 1), rpm: g === 0 ? Math.max(rev, 0.35 * c.ctl.throttle) : rev }; // clutch slip off the line
 }
 
 const SUB = 1 / 120;
@@ -365,7 +378,9 @@ function stepRace(dt) {
   for (let s = 0; s < steps; s++) {
     R.cars.forEach((c, k) => c.physics(h, controls[k], T));
     collide(R.cars);
+    R.props.step(h, R.cars, propHit);
   }
+  R.props.sync();
 
   for (const c of R.cars) {
     checkLaps(c);
@@ -379,6 +394,46 @@ function stepRace(dt) {
   }
   impacts.length = 0;
   R.effects.update(dt);
+}
+
+function propHit(prop, speed, car) {
+  const heavy = prop.shape.drag > 0.01;
+  const dist = car.isPlayer ? 0 : car.pos.distanceTo(race.player.pos);
+  audio.thump(clamp(speed / 30, 0.15, 1) * RaceAudio.loudness(dist), heavy);
+  if (heavy && car.isPlayer) shake = Math.min(1.2, shake + speed * 0.03);
+  if (heavy) race.effects.puff(prop.pos, race.def.groundDark, 1.2);
+}
+
+// ── Lamp glow and opponents' engines ─────────────────────────────────────────
+const lampPos = new THREE.Vector3();
+function updateGlow() {
+  const g = race.glow;
+  g.begin();
+  for (const c of race.cars) {
+    const braking = c.tailMat.emissiveIntensity > 1;
+    for (const p of c.tails) {
+      lampPos.copy(p).applyMatrix4(c.body.matrixWorld);
+      if (braking) g.add(lampPos, 0.85, 1, 0.1, 0.05); else g.add(lampPos, 0.4, 0.3, 0.02, 0.02);
+    }
+  }
+  for (const { mat, pos } of race.lamps) {
+    if (mat.emissiveIntensity > 0) g.add(pos, 1.7, mat.emissive.r, mat.emissive.g, mat.emissive.b);
+  }
+  g.end();
+}
+
+/** What the player hears of each opponent: distance, side, and closing speed for the Doppler shift. */
+function hearRivals() {
+  const me = race.player;
+  const rx = -Math.cos(me.heading), rz = Math.sin(me.heading); // the player's right
+  audio.updateRivals(race.cars.filter((c) => c !== me).map((c) => {
+    const dx = c.pos.x - me.pos.x, dz = c.pos.z - me.pos.z, dist = Math.max(1, Math.hypot(dx, dz));
+    return {
+      rpm: gearbox(c).rpm, throttle: c.ctl.throttle, dist,
+      closing: -((c.vx - me.vx) * dx + (c.vz - me.vz) * dz) / dist,
+      pan: (dx * rx + dz * rz) / dist,
+    };
+  }));
 }
 
 function emitEffects(c, dt) {
@@ -402,7 +457,7 @@ function updateCountdown(dt) {
   if (stage !== R.stage && stage >= 1) {
     R.stage = stage;
     if (stage <= 3) { R.setLights(stage); hud.banner(String(4 - stage), 900); }
-    else { R.setLights(3, true); hud.banner('GO!', 900); state = 'race'; R.raceTime = 0; }
+    else { R.setLights(3, true); hud.banner('Go!', 900); state = 'race'; R.raceTime = 0; }
   }
   // Let the player rev the engine on the grid.
   const ctl = input.controls(dt);
@@ -417,7 +472,7 @@ function updateCamera(dt, snap = false) {
   boostVis = snap ? 0 : damp(boostVis, c.boosting ? 1 : 0, c.boosting ? 6 : 2.5, dt);
   let fov = 60 + speedK * 16 + boostVis * 12;
 
-  if (CAMS[camMode] === 'BONNET') {
+  if (CAMS[camMode] === 'Bonnet') {
     // Sit just ahead of the windscreen, above the bonnet, and look out level:
     // only a sliver of bonnet stays at the bottom of the frame.
     const fwd = c.spec.wheelbase * 0.55;
@@ -428,7 +483,7 @@ function updateCamera(dt, snap = false) {
   } else {
     // Smooth the camera's *angle* around the car, not its world position: a
     // position lerp would trail further behind the faster the car goes.
-    const far = CAMS[camMode] === 'FAR CHASE';
+    const far = CAMS[camMode] === 'Far chase';
     const back = (far ? 11 : 6.6) * s + speedK * 1.2, up = (far ? 4.8 : 2.6) * s;
     const dh = Math.atan2(Math.sin(c.heading - camYaw), Math.cos(c.heading - camYaw));
     camYaw = snap ? c.heading : camYaw + dh * (1 - Math.exp(-5 * dt));
@@ -439,13 +494,14 @@ function updateCamera(dt, snap = false) {
   }
   // Shake: smooth pseudo-noise rather than per-frame jitter, scaled by energy.
   shake = snap ? 0 : shake * Math.exp(-5 * dt);
-  const k = (shake + boostVis * 0.06) * (CAMS[camMode] === 'BONNET' ? 0.5 : 1);
+  const k = (shake + boostVis * 0.06) * (CAMS[camMode] === 'Bonnet' ? 0.5 : 1);
   if (k > 0.002) {
-    const t = clock.elapsedTime;
+    const t = timer.getElapsed();
     camera.position.x += (Math.sin(t * 47.3) + Math.sin(t * 23.1)) * 0.09 * k;
     camera.position.y += (Math.sin(t * 39.7) + Math.cos(t * 17.9)) * 0.07 * k;
     camera.position.z += Math.cos(t * 41.9) * 0.09 * k;
   }
+  if (camera.view?.enabled) camera.clearViewOffset();
   camera.lookAt(camLook);
   camera.fov = snap ? fov : damp(camera.fov, fov, 4, dt);
   camera.updateProjectionMatrix();
@@ -457,20 +513,24 @@ function menuCamera(t) {
   camera.position.set(p.x + Math.cos(a) * 11, 3.2, p.z + Math.sin(a) * 11);
   camera.lookAt(p.x, 0.9, p.z);
   camera.fov = 50;
-  camera.updateProjectionMatrix();
+  // Centre the car in the space beside the menu panel.
+  const panel = innerWidth > 900 ? hud.MENU_WIDTH : 0;
+  camera.setViewOffset(innerWidth, innerHeight, -panel / 2, 0, innerWidth, innerHeight);
 }
 
 // ── Main loop ────────────────────────────────────────────────────────────────
-const clock = new THREE.Clock();
+const timer = new THREE.Timer();
+timer.connect(document); // no time jump after the tab was hidden
 
 function frame() {
-  const dt = Math.min(clock.getDelta(), 0.05);
-  const t = clock.elapsedTime;
+  timer.update();
+  const dt = Math.min(timer.getDelta(), 0.1); // real-time speed down to 10 fps
+  const t = timer.getElapsed();
   const R = race;
 
   // Global keys
   if (input.pressed('Escape', 'KeyP')) togglePause();
-  if (input.pressed('KeyM')) { audio.setMuted(!audio.muted); if (state !== 'menu') hud.banner(audio.muted ? 'SOUND OFF' : 'SOUND ON', 800, true); }
+  if (input.pressed('KeyM')) { audio.setMuted(!audio.muted); if (state !== 'menu') hud.banner(audio.muted ? 'Sound off' : 'Sound on', 800, true); }
   if (state !== 'menu' && state !== 'paused' && input.pressed('KeyC')) {
     camMode = (camMode + 1) % CAMS.length;
     hud.cameraLabel(CAMS[camMode]);
@@ -494,7 +554,8 @@ function frame() {
     const ahead = R.track.tangents[p.trackIndex];
     const wrongWay = state === 'race' && Math.abs(p.vf) > 3 && (Math.sin(p.heading) * ahead.x + Math.cos(p.heading) * ahead.z) < -0.3;
     hud.updateHud(dt, { player: p, order: standings(), laps: settings.laps, raceTime: R.raceTime, record: R.record, gear: gb.gear, rpm: R.rpm, wrongWay, boostVis });
-    audio.update(R.rpm, p.ctl.throttle, p.skidding ? clamp((Math.abs(p.vl) - 2) / 8 + (p.ctl.handbrake ? 0.4 : 0), 0, 1) : 0);
+    hearRivals();
+    audio.update(R.rpm, p.ctl.throttle, p.skidding ? clamp((Math.abs(p.vl) - 2) / 8 + (p.ctl.handbrake ? 0.4 : 0), 0, 1) : 0, gb.gear);
 
     if (state === 'finished') {
       R.resultsT -= dt;
@@ -515,9 +576,10 @@ function frame() {
   sky.material.uniforms.time.value = t;
   if (state === 'menu') hud.updateSpeedLines(0);
 
+  R.wheels.update();
+  updateGlow();
   composer.render();
   input.endFrame();
-  requestAnimationFrame(frame);
 }
 
 addEventListener('resize', () => {
@@ -529,7 +591,7 @@ addEventListener('resize', () => {
 
 buildRace();
 hud.showScreen('menu');
-requestAnimationFrame(frame);
+renderer.setAnimationLoop(frame);
 
 // Handle for console tinkering / automated tests: apexRush.race.player.nitro = 1
 window.apexRush = { get race() { return race; }, get state() { return state; }, settings, scene, camera, renderer };

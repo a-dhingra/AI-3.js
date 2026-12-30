@@ -33,10 +33,12 @@ jsDelivr CDN (Raftor carries its own copy), so you need an internet connection b
 ## What's new in v2
 
 **Apex Rush**
-- **Nitro.** You fill the tank by drifting and by slipstreaming close behind a rival. `Shift` (gamepad LB/RB, touch NOS) burns it for more acceleration and top speed. The AI fires it on straights.
+- **Nitro.** You fill the tank by drifting and by slipstreaming close behind a rival. `Shift` (gamepad LB/RB, touch Nitro) burns it for more acceleration and top speed. The AI fires it on straights.
 - Exhaust flames, collision sparks, camera shake on impacts, a wider field of view and speed lines while boosting.
 - Bloom, plus a sky with a sun disc and drifting clouds. Car bodies have rounded panels and clear-coat paint.
 - **Fix:** the bonnet camera was buried in the car's bonnet, so the view was filled by a red blob.
+- **Engine sounds.** Each vehicle now sounds like its own petrol engine: flat-six, cross-plane V8, V10, two-stroke and supercharged V8. You hear rivals pass, with Doppler shift.
+- Cones and barriers you can knock over, a new menu and HUD, and about half as many draw calls.
 
 **Skyward**
 - Wingtip vapour trails when the wing is loaded (high G or near the stall). They're thicker in humid weather.

@@ -7,6 +7,7 @@
 //   • AI reads tangents and precomputed curvature to steer and plan braking
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
+import { mergeByMaterial } from './merge.js';
 
 export const TRACKS = {
   coastal: {
@@ -133,7 +134,7 @@ function noise(g, w, h, base, amount, rand) {
 }
 
 // ── Scene construction ───────────────────────────────────────────────────────
-/** Build all meshes for a track. Returns { group, lights, setLights(n, green) }. */
+/** Build all meshes for a track. Returns { group, lamps, setLights(n, green) }. */
 export function buildTrackScene(track, def) {
   const rand = rng(def.name.length * 97 + 13);
   const group = new THREE.Group();
@@ -231,13 +232,14 @@ export function buildTrackScene(track, def) {
   beam.castShadow = true;
   start.add(beam);
 
-  const lights = [];
+  const lights = [], lamps = [];
   for (let i = 0; i < 3; i++) {
     const mat = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2020, emissiveIntensity: 0 });
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), mat);
     bulb.position.set((i - 1) * 1.3, 6.3, -0.3);
     start.add(bulb);
     lights.push(mat);
+    lamps.push({ mat, pos: bulb.position.clone().setZ(-0.75).applyEuler(start.rotation).add(start.position) });
   }
   const lightBox = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 0.4), steel);
   lightBox.position.set(0, 6.3, 0);
@@ -289,7 +291,8 @@ export function buildTrackScene(track, def) {
   if (def.scenery === 'coastal') coastalScenery(group, track, rand);
   else canyonScenery(group, track, rand);
 
-  return { group, setLights };
+  mergeByMaterial(group);
+  return { group, lamps, setLights };
 }
 
 /** Random positions at least `gap` metres from the road. */
