@@ -81,7 +81,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 setMaxAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.06, 5000);
@@ -227,7 +227,8 @@ function loadBiome(id, from = null) {
   scene.environment = envTex;
   scene.environmentIntensity = B.envIntensity ?? 0.4;
   renderer.toneMappingExposure = B.exposure ?? 1;
-  bloom.strength = B.bloom.strength; bloom.radius = B.bloom.radius; bloom.threshold = B.bloom.threshold;
+  bloom.strength = B.bloom.strength * 0.5; // r188's bloom spreads about twice as wide; halved to keep the haze down
+  bloom.radius = B.bloom.radius; bloom.threshold = B.bloom.threshold;
 
   // Sun casts shadows in a box that follows the ant
   const sun = B.sun;
@@ -582,7 +583,7 @@ function startGrab() {
   ant.vel.set(0, 0, 0); ant.grounded = false;
   sfx.screech(); shake = Math.max(shake, 0.5);
   hud.warn(null);
-  if (ant.skin === 'fire') fact('burnfree', '🔥 Tip: as a Fire ant, press F while grabbed to burn yourself free instantly.', true);
+  if (ant.skin === 'fire') fact('burnfree', '🔥 Tip: as a Fire ant, use your power while grabbed to burn yourself free instantly.', true);
 }
 function endGrab(escaped, how) {
   if (player.mode !== 'grabbed') return;
@@ -1014,7 +1015,8 @@ function updateCompass() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = Math.min(0.05, (now - last) / 1000);
+  // `now` can predate `last` on a slow first frame; a negative dt would fling the camera away
+  let dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   if (hitstop > 0) { hitstop -= dt; dt *= 0.06; } // a few frames of near-freeze sells a big hit
   input.beginFrame();
@@ -1155,6 +1157,7 @@ function togglePhoto() {
     state = 'play';
     hud.show(true); $('photo').classList.add('hidden');
   }
+  $('touch').classList.toggle('photo', state === 'photo');
   applyQuality();
 }
 
@@ -1168,6 +1171,7 @@ buildMenu();
 $('loading').classList.add('hidden');
 if (BIOMES[auto]) {
   $('menu').classList.add('hidden'); hud.show(true); state = 'play';
+  if (input.isTouch) $('touch').classList.remove('hidden');
   if (params.has('chill')) save.opts.chill = true;
 }
 // a couple of synchronous frames so a first image exists immediately

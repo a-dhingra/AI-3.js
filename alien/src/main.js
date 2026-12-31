@@ -37,7 +37,7 @@ const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
@@ -157,11 +157,13 @@ function fireBlast() {
 }
 
 // ── Main loop ────────────────────────────────────────────────────────────────
-const clock = new THREE.Clock();
+const timer = new THREE.Timer();
+timer.connect(document); // no huge delta after the tab was hidden
 
 function tick() {
-  let dt = Math.min(clock.getDelta(), 0.05);
-  const t = clock.elapsedTime;
+  timer.update();
+  let dt = Math.min(timer.getDelta(), 0.05);
+  const t = timer.getElapsed();
   // Hit-stop: a few frames of near-frozen time sell the impact of a shatter.
   if (hitstop > 0) { hitstop -= dt; dt *= 0.12; }
 

@@ -80,7 +80,8 @@ export class FlightModel {
     this.touchdown = null; // { sink, time } of the last landing
     this.events = [];
     this.wingDrop = 1;
-    this.tel = { groundSpeed: 0 };
+    // heading is read (camera, menu) before the first physics step of an airborne start
+    this.tel = { groundSpeed: 0, heading: ((heading % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) };
 
     if (ground) {
       this.quat.setFromAxisAngle(Y, -heading);

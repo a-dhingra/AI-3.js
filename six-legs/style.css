@@ -320,3 +320,27 @@ body.touch .struggle-key::after { content: 'TAP  MASH!  TAP  MASH!'; font-family
   #struggle .sbar { height: 16px; }
 }
 body.touch .struggle-key kbd { display: none; }
+
+/* ── Touch: pause + photo buttons, phone wording ─────────────────────── */
+body:not(.touch) .touch-only, body.touch .keys-only { display: none; }
+.tmenu { position: absolute; top: 14px; right: 12px; display: flex; gap: 8px; pointer-events: auto; }
+.tmenu button { width: 44px; height: 44px; padding: 0; border-radius: 12px; font-family: var(--display); font-size: 16px; background: #120d1fb3; color: var(--paper); border: 2px solid var(--paper); touch-action: none; }
+#touch button { user-select: none; -webkit-user-select: none; }
+/* photo mode: only the shutter and the exit stay */
+#touch.photo { z-index: 21; }
+#touch.photo #joy, #touch.photo .tbtns button:not(#t-jump), #touch.photo #t-pause { display: none; }
+#touch.photo #t-jump { font-size: 0; }
+#touch.photo #t-jump::after { content: 'SNAP'; font-size: 13px; }
+body.touch .photo-bar { bottom: 110px; font-size: 12px; }
+body.touch #toast { width: max-content; max-width: min(420px, 90vw); font-size: 14px; bottom: 150px; }
+@media (max-height: 460px) { body.touch #struggle { left: 58%; } }
+@media (orientation: portrait) and (max-width: 600px) { /* stack the HUD instead of overlapping it */
+  body.touch #compass { left: 12px; right: 120px; top: 14px; width: auto; transform: none; }
+  body.touch #topleft { left: 12px; top: 70px; }
+  body.touch .stat small { display: none; }
+  body.touch #power { right: 20px; bottom: 212px; }
+  body.touch #power-name { display: none; }
+  body.touch #toast { bottom: 318px; }
+  body.touch #struggle { top: 30%; }
+  body.touch #card { top: 226px; }
+}

@@ -24,7 +24,7 @@ function skinMaterial(id) {
     case 'fire': return new THREE.MeshPhysicalMaterial({ color: '#d42a18', roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.15, sheen: 0.4, sheenColor: '#ff9a40' });
     case 'toxic': return new THREE.MeshPhysicalMaterial({ color: '#6fe81c', emissive: '#1f6a00', emissiveIntensity: 0.6, roughness: 0.3, clearcoat: 1 });
     case 'gold': return new THREE.MeshPhysicalMaterial({ color: '#ffbf2e', metalness: 1, roughness: 0.22, clearcoat: 0.6 });
-    case 'holo': return new THREE.MeshPhysicalMaterial({ color: '#f2eeff', metalness: 0.35, roughness: 0.18, iridescence: 1, iridescenceIOR: 1.7, iridescenceThicknessRange: [200, 900], clearcoat: 1 });
+    case 'holo': return new THREE.MeshPhysicalMaterial({ color: '#f2eeff', metalness: 0.35, roughness: 0.18, iridescence: 1, iridescenceIOR: 1.7, iridescenceThicknessMinimum: 200, iridescenceThicknessMaximum: 900, clearcoat: 1 });
     default: return new THREE.MeshPhysicalMaterial({ color: '#17172a', roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 1, sheenColor: '#5a6cff', sheenRoughness: 0.4 });
   }
 }

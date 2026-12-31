@@ -12,8 +12,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
       }
     }
   </script>
@@ -45,7 +45,19 @@
 
       <button id="start" class="big-btn">LET'S GO <span>→</span></button>
 
-      <div class="controls">
+      <div class="controls touch-only">
+        <div><b>Stick</b> crawl</div>
+        <div><b>Drag</b> look</div>
+        <div><b>Pinch</b> zoom</div>
+        <div><b>RUN</b> sprint on / off</div>
+        <div><b>BITE · POWER</b> fight</div>
+        <div><b>Tap an enemy</b> lock on</div>
+        <div><b>JUMP</b> jump / let go</div>
+        <div><b>Tap compass</b> sniff out secrets</div>
+        <div><b>📷</b> photo mode</div>
+        <div><b>II</b> pause + map</div>
+      </div>
+      <div class="controls keys-only">
         <div><kbd>W A S D</kbd> crawl</div>
         <div><kbd>Mouse</kbd> look (click to lock)</div>
         <div><kbd>Shift</kbd> sprint</div>
@@ -109,7 +121,8 @@
 
   <div id="photo" class="hidden">
     <div class="photo-frame"></div>
-    <div class="photo-bar">PHOTO MODE · <kbd>Space</kbd> snap · <kbd>Mouse</kbd> orbit · <kbd>Wheel</kbd> zoom · <kbd>P</kbd> exit</div>
+    <div class="photo-bar touch-only">PHOTO MODE · drag to orbit · pinch to zoom</div>
+    <div class="photo-bar keys-only">PHOTO MODE · <kbd>Space</kbd> snap · <kbd>Mouse</kbd> orbit · <kbd>Wheel</kbd> zoom · <kbd>P</kbd> exit</div>
   </div>
   <div id="flash"></div>
 
@@ -139,6 +152,10 @@
       <button id="t-power">POWER</button>
       <button id="t-sprint">RUN</button>
       <button id="t-jump">JUMP</button>
+    </div>
+    <div class="tmenu">
+      <button id="t-photo" aria-label="Photo mode">📷</button>
+      <button id="t-pause" aria-label="Pause">II</button>
     </div>
   </div>
 

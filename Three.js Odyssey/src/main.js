@@ -18,7 +18,7 @@ const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const scene = new THREE.Scene();
@@ -30,7 +30,8 @@ controls.enableDamping = true;
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
-const clock = new THREE.Clock();
+const timer = new THREE.Timer();
+timer.connect(document); // no huge delta after the tab was hidden
 let gui = null;
 let current = null;        // hooks returned by the active chapter
 let listeners = [];        // event listeners registered through ctx.listen
@@ -67,6 +68,7 @@ function disposeScene() {
   scene.clear();
   scene.background = null;
   scene.environment = null;
+  scene.environmentIntensity = 1;
   scene.fog = null;
   camera.position.set(0, 2.5, 7);
   camera.near = 0.1; camera.far = 500; camera.fov = 55;
@@ -77,6 +79,7 @@ function disposeScene() {
   renderer.setClearColor(0x000000, 1);
   gui?.destroy();
   gui = new GUI({ container: document.getElementById('guiHost'), title: 'Tweak me' });
+  if (matchMedia('(max-width: 1100px)').matches) gui.close(); // don't cover a small viewport
 }
 
 // ── Running a chapter (from its file, or from the user's edited source) ──────
@@ -145,7 +148,7 @@ document.getElementById('runBtn').onclick = () => runSource(sourceEl.value);
 document.getElementById('resetBtn').onclick = () => loadChapter(chapterIndex);
 window.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); runSource(sourceEl.value); }
-  if (e.target === sourceEl) return;
+  if (e.target === sourceEl || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return; // editor or panel
   if (e.key === 'ArrowRight') loadChapter(chapterIndex + 1);
   if (e.key === 'ArrowLeft') loadChapter(chapterIndex - 1);
 });
@@ -158,6 +161,13 @@ chapters.forEach((ch, i) => {
   li.onclick = () => loadChapter(i);
   listEl.appendChild(li);
 });
+const titleEl = document.getElementById('chapterTitle');
+function showChapters(on) {
+  document.body.classList.toggle('show-chapters', on);
+  titleEl.setAttribute('aria-expanded', String(on));
+}
+titleEl.onclick = () => showChapters(!document.body.classList.contains('show-chapters'));
+canvas.addEventListener('pointerdown', () => showChapters(false));
 document.getElementById('prevBtn').onclick = () => loadChapter(chapterIndex - 1);
 document.getElementById('nextBtn').onclick = () => loadChapter(chapterIndex + 1);
 document.querySelectorAll('.tab').forEach((tab) => {
@@ -172,6 +182,7 @@ document.querySelectorAll('.tab').forEach((tab) => {
 function loadChapter(i) {
   if (i < 0 || i >= chapters.length) return;
   chapterIndex = i;
+  showChapters(false);
   const ch = chapters[i];
   location.hash = String(i);
   [...listEl.children].forEach((li, j) => li.classList.toggle('active', j === i));
@@ -199,8 +210,9 @@ let frames = 0, fpsTimer = 0;
 const fpsEl = document.getElementById('fps');
 function tick() {
   requestAnimationFrame(tick);
-  const dt = Math.min(clock.getDelta(), 0.1);
-  const t = clock.elapsedTime;
+  timer.update();
+  const dt = Math.min(timer.getDelta(), 0.1);
+  const t = timer.getElapsed();
   controls.update();
   try {
     current?.update?.(t, dt);

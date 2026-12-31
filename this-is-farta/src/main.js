@@ -40,7 +40,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !MOBILE, powerPref
 const RES = { cap: Math.min(devicePixelRatio, MOBILE ? 1.25 : 1.5), min: 0.6, n: 0, acc: 0, ceil: 9 };
 renderer.setPixelRatio(RES.cap);
 renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene(), FOG = new THREE.Color(0.5, 0.5, 0.5);
 scene.background = FOG; scene.fog = new THREE.FogExp2(FOG, 0.0175);
@@ -70,7 +70,7 @@ const grade = new ShaderPass({
     }`,
 });
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: MOBILE ? 2 : 4 }));
-composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.5, 0.95)); composer.addPass(new OutputPass()); composer.addPass(grade);
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.11, 0.5, 0.95)); composer.addPass(new OutputPass()); composer.addPass(grade);
 function resize() { renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 function tuneRes(raw) {

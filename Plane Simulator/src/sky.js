@@ -19,14 +19,24 @@ export const WEATHER = {
   overcast: { label: 'Cloudy', clouds: 420, base: 900, fogFar: 22000 },
 };
 
+// r188's Sky dropped the gamma curve that older versions applied to the result. The exposures and light
+// levels above are tuned for that softer range, so put it back (without it, noon washes out).
+function createSky() {
+  const sky = new Sky();
+  sky.material.fragmentShader = sky.material.fragmentShader.replace(
+    'gl_FragColor = vec4( texColor, 1.0 );',
+    'gl_FragColor = vec4( pow( max( texColor, vec3( 0.0 ) ), vec3( 1.0 / 2.4 ) ), 1.0 );');
+  return sky;
+}
+
 export function buildSky(scene, renderer, timeId, weatherId) {
   const T = TIMES[timeId], W = WEATHER[weatherId];
-  const sky = new Sky();
+  const sky = createSky();
   sky.scale.setScalar(100000); // corners stay inside the camera far plane (150 km)
   const u = sky.material.uniforms;
-  u.turbidity.value = T.turbidity;
   u.rayleigh.value = T.rayleigh;
-  u.mieCoefficient.value = 0.005;
+  u.mieCoefficient.value = 0.005 * (T.turbidity / 2); // r188 folds turbidity into this
+  u.cloudCoverage.value = 0; // r188's sky paints its own clouds; we have real ones
   u.mieDirectionalG.value = 0.8;
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - T.elev), THREE.MathUtils.degToRad(T.az));
   u.sunPosition.value.copy(sunDir);
@@ -36,13 +46,16 @@ export function buildSky(scene, renderer, timeId, weatherId) {
   // Environment map from the sky for reflections on paint and glass.
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  const envSky = new Sky();
+  const envSky = createSky();
   envSky.scale.setScalar(1000);
   Object.assign(envSky.material.uniforms.sunPosition.value, sunDir);
-  for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) envSky.material.uniforms[k].value = u[k].value;
+  for (const k of ['rayleigh', 'mieCoefficient', 'mieDirectionalG', 'cloudCoverage']) envSky.material.uniforms[k].value = u[k].value;
   if (T.moon) envSky.material.uniforms.sunPosition.value.set(0, 0.2, -1);
   envScene.add(envSky);
-  scene.environment = pmrem.fromScene(envScene, 0, 1, 2000).texture;
+  const envTarget = pmrem.fromScene(envScene, 0, 1, 2000);
+  scene.environment = envTarget.texture;
+  pmrem.dispose();
+  envSky.dispose();
   scene.environmentIntensity = T.moon ? 0.15 : 0.8;
 
   scene.fog = new THREE.Fog(T.fog, 1500, W.fogFar);
@@ -80,6 +93,18 @@ export function buildSky(scene, renderer, timeId, weatherId) {
 
   return {
     sky, sun, hemi, T, W, clouds,
+    /** Free the GPU memory when another time of day or weather replaces this one. */
+    dispose() {
+      sky.dispose();
+      sun.dispose();
+      envTarget.dispose();
+      const stars = this.stars;
+      if (stars) { stars.geometry.dispose(); stars.material.dispose(); }
+      clouds.mesh.geometry.dispose();
+      clouds.mesh.material.uniforms.map.value.dispose();
+      clouds.mesh.material.dispose();
+    },
+    stars: scene.getObjectByName('stars'),
     /** Keep the shadow box and sky centred on the camera / aircraft. */
     follow(target, cam, size) {
       sun.position.copy(target).addScaledVector(lightDir, 2000);

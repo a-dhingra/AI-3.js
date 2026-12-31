@@ -37,6 +37,7 @@ export function setup(ctx) {
   camera.position.set(0, 3.5, 11.5);
   scene.background = new THREE.Color(0x101420);
   scene.environment = envMap;
+  scene.environmentIntensity = 0.4;   // it lights every material here except Basic; keep the lamps in charge
 
   const geo = new THREE.SphereGeometry(0.75, 48, 24);
   const materials = [

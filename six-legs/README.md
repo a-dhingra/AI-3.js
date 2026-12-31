@@ -16,7 +16,7 @@ cd six-legs
 python3 -m http.server 8080
 ```
 
-Then open http://localhost:8080. three.js r170 and the fonts load from CDNs, so you need an internet connection but
+Then open http://localhost:8080. three.js r188 and the fonts load from CDNs, so you need an internet connection but
 nothing to install.
 
 Shortcut for development: `?play=tree` (or `house` / `street` / `dustbin`) skips the menu. Add `&chill` to turn off
@@ -40,7 +40,7 @@ every attack.
 | `Esc` | Start | Pause + world map (fast travel) |
 | `M` | | Mute |
 
-On touch devices you get a joystick, drag-to-look and four big buttons: BITE, POWER, RUN and JUMP (it turns into MASH!
+On touch devices you get a joystick, drag-to-look, pinch-to-zoom, photo and pause buttons, and four big buttons: BITE, POWER, RUN and JUMP (it turns into MASH!
 when something has you). Tap the compass to sniff, and tap an enemy to lock on (tap empty space to let go). The first
 time the game runs on a phone or a low-end computer it starts in the light quality preset (no tilt-shift, lower
 resolution, fewer shadows and workers); switch *High quality* back on in the menu if your device can take it.

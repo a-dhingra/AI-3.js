@@ -14,7 +14,7 @@ cd "Plane Simulator"
 python3 -m http.server 8080
 ```
 
-Then open http://localhost:8080. three.js r170 loads from the jsDelivr CDN, so you need an internet
+Then open http://localhost:8080. three.js r188 loads from the jsDelivr CDN, so you need an internet
 connection but nothing to install.
 
 ## Aircraft
@@ -60,7 +60,7 @@ brakes, spoilers, trim, lights and flight assist.
 | `I` · `H` · `M` · `Esc` | Back · Start | HUD · help · mute · pause |
 | `Backspace` | | Restart the flight |
 
-On touch devices you get a virtual stick, a throttle slider and buttons.
+On touch devices you get a virtual stick, a throttle slider and buttons. Drag the view to look around and pinch to zoom.
 
 ### How the controls are smoothed
 

@@ -9,7 +9,7 @@ export const meta = {
 <h3>The render hook</h3>
 <p>Notice this chapter returns a <code>render()</code> function. The shell calls it instead of <code>renderer.render</code>. Also notice <code>resize()</code>: the composer owns its own buffers and must be told about size changes.</p>
 <h3>Other passes worth knowing</h3>
-<p><code>SSAOPass</code> (contact shadows), <code>BokehPass</code> (depth of field), <code>GlitchPass</code>, <code>FilmPass</code>, <code>SMAAPass</code> (anti-aliasing, since MSAA is lost once you render to a texture), and <code>ShaderPass</code> for your own full-screen fragment shader.</p>
+<p><code>BokehPass</code> (depth of field), <code>GlitchPass</code>, <code>FilmPass</code>, <code>SMAAPass</code> (anti-aliasing, since MSAA is lost once you render to a texture), and <code>ShaderPass</code> for your own full-screen fragment shader.</p>
 <h3>Try this</h3>
 <ul>
   <li>Add a <code>FilmPass</code> after bloom: <code>import</code> it in <code>src/main.js</code>, expose via <code>ctx.addons</code>.</li>

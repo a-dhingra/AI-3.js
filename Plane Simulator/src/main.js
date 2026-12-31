@@ -27,6 +27,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
+const TOUCH = matchMedia('(pointer: coarse)').matches;
 const D = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -45,7 +46,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 150000);
 
@@ -95,7 +96,7 @@ const world = { ground };
 
 function setEnvironment() {
   if (env && env.key === settings.time + settings.weather) return;
-  if (env) for (const o of env.objects) scene.remove(o);
+  if (env) { for (const o of env.objects) scene.remove(o); env.dispose(); }
   const before = new Set(scene.children);
   const sky = buildSky(scene, renderer, settings.time, settings.weather);
   env = { ...sky, key: settings.time + settings.weather, objects: scene.children.filter((o) => !before.has(o)) };
@@ -194,7 +195,7 @@ function startFlight() {
   state = 'flying';
   acc = 0;
   HUD.showScreen(null);
-  HUD.toast(settings.start === 'runway' ? 'Release the parking brake (P), then full throttle (R)' : `${craft.spec.name} · ${STARTS_LABEL[settings.start]}`, 4000);
+  HUD.toast(settings.start === 'runway' ? (TOUCH ? 'Tap PARK to release the brake, then slide the throttle up' : 'Release the parking brake (P), then full throttle (R)') : `${craft.spec.name} · ${STARTS_LABEL[settings.start]}`, 4000);
 }
 // Heading straight from the attitude. fm.tel is empty until the first physics
 // step after a reset, and reading tel.heading there made the orbit yaw NaN.
@@ -325,12 +326,14 @@ $('retryBtn').onclick = startFlight;
 $('crashMenuBtn').onclick = toMenu;
 
 // ── Main loop ────────────────────────────────────────────────────────────────
-const clock = new THREE.Clock();
+const timer = new THREE.Timer();
+timer.connect(document); // no huge delta after the tab was hidden
 toMenu();
 
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  timer.update();
+  const dt = Math.min(timer.getDelta(), 0.05);
   const { fm, ctx, cockpit, spec } = craft;
   const ax = input.axes(dt);
   handleKeys(fm);
@@ -361,6 +364,7 @@ function frame() {
   if (state !== 'crashed') ctx.root.visible = true;
 
   const tel = fm.tel;
+  input.showThrottle(fm.throttle);
   tel.fm = fm;
   tel.spec = spec;
   tel.braking = ax.brake > 0;

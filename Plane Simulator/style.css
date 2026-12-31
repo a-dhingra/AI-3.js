@@ -103,14 +103,8 @@ button.primary:hover { filter: brightness(1.08); }
 #help p { color: var(--muted); margin: 8px 0 0; line-height: 1.45; }
 #help .tip { color: var(--text); }
 
-/* ── Touch ─────────────────────────────────────────────────────────────── */
-#stickZone { position: fixed; left: 24px; bottom: 24px; width: 130px; height: 130px; border-radius: 50%; background: var(--panel); border: 1px solid var(--border); touch-action: none; }
-#stickKnob { position: absolute; left: 45px; top: 45px; width: 40px; height: 40px; border-radius: 50%; background: rgba(90,169,255,.7); pointer-events: none; }
-#thrSlider { position: fixed; right: 30px; bottom: 90px; width: 150px; transform: rotate(-90deg); transform-origin: right center; touch-action: none; }
-#touch .btns { position: fixed; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 300px; justify-content: flex-end; }
-#touch .btns button { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 11px; font-weight: 700; touch-action: none; }
-
-@media (max-width: 760px) {
+/* ── Small screens ─────────────────────────────────────────────────────── */
+@media (max-width: 760px), (max-height: 500px) {
   h1 { font-size: 32px; }
   #data { min-width: 0; padding: 8px 10px; }
   #data .grid { display: none; }
@@ -120,4 +114,41 @@ button.primary:hover { filter: brightness(1.08); }
   #navInfo { display: none; }
   #ctl { display: none; }
   #help { display: none; }
+}
+@media (max-width: 760px) {
+  .overlay { background: rgba(6, 9, 14, .72); padding: 20px 16px; }
+  #flyBtn { position: sticky; bottom: 0; width: 100%; box-shadow: 0 0 0 6px rgba(6, 9, 14, .5); }
+}
+
+/* ── Touch ─────────────────────────────────────────────────────────────── */
+.touch-only { display: none; }
+#stickZone { position: fixed; left: 14px; bottom: 16px; width: 130px; height: 130px; border-radius: 50%; background: var(--panel); border: 1px solid var(--border); touch-action: none; }
+#stickKnob { position: absolute; left: 45px; top: 45px; width: 40px; height: 40px; border-radius: 50%; background: rgba(90,169,255,.7); pointer-events: none; }
+#thrWrap { position: fixed; right: 10px; bottom: 16px; width: 44px; height: 190px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); }
+#thrSlider { position: absolute; left: 50%; top: 50%; width: 170px; height: 44px; margin: 0; transform: translate(-50%, -50%) rotate(-90deg); touch-action: none; accent-color: var(--sky); }
+#touch .btns { position: fixed; right: 62px; bottom: 16px; width: 192px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#touch button { height: 44px; padding: 0; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 11px; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; }
+#touch button:active { background: rgba(90,169,255,.45); }
+#pauseTouch { position: fixed; top: 12px; left: 50%; width: 44px; margin-left: -22px; }
+
+@media (pointer: coarse) {
+  .touch-only { display: block; }
+  .keys-only { display: none; }
+  #warnings { top: 66px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 32px); }
+  #ctl { display: block; bottom: 216px; width: min(470px, calc(100vw - 32px)); height: auto; }
+  #toast { bottom: 344px; width: max-content; max-width: calc(100vw - 32px); white-space: normal; text-align: center; }
+  #camLabel { bottom: 216px; }
+}
+@media (pointer: coarse) and (max-width: 420px) {
+  #touch .btns { left: 152px; width: auto; }
+}
+@media (pointer: coarse) and (max-height: 500px) {
+  #navName { display: none; }
+  #thrWrap { height: 176px; }
+  #thrSlider { width: 160px; }
+  #ctl { left: 154px; bottom: 14px; transform: none; width: calc(100vw - 426px); }
+  #toast { bottom: 172px; max-width: calc(100vw - 300px); }
+}
+@media (pointer: coarse) and (max-height: 500px) and (max-width: 760px) {
+  #ctl { display: none; }
 }

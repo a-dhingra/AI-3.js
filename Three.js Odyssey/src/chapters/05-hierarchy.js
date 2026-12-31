@@ -7,7 +7,7 @@ export const meta = {
 <h3>Local vs world</h3>
 <p><code>mesh.position</code> is local. To learn where something really is, call <code>mesh.getWorldPosition(vec)</code>. The camera's <code>lookAt</code> is in world space. Mixing these up is the classic beginner bug.</p>
 <h3>Time</h3>
-<p>Use elapsed time <code>t</code> for anything you want to be deterministic (<code>angle = t * speed</code>). Use <code>dt</code> for incremental motion (<code>x += v * dt</code>). Both come from <code>THREE.Clock</code>.</p>
+<p>Use elapsed time <code>t</code> for anything you want to be deterministic (<code>angle = t * speed</code>). Use <code>dt</code> for incremental motion (<code>x += v * dt</code>). Both come from <code>THREE.Timer</code>.</p>
 <h3>Easing</h3>
 <p>Linear motion looks robotic. <code>Math.sin</code> is the cheapest ease. For real tweens look at GSAP or <code>THREE.AnimationMixer</code> for baked clips from Blender.</p>
 <h3>Try this</h3>

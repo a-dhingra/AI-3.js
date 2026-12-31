@@ -26,7 +26,7 @@ export function createInput(canvas) {
     held.add(e.code); press(e.code);
   });
   addEventListener('keyup', (e) => held.delete(e.code));
-  addEventListener('blur', () => held.clear());
+  addEventListener('blur', () => { held.clear(); document.getElementById('t-sprint').classList.remove('on'); });
 
   // ── Mouse ────────────────────────────────────────────────────────────────
   let dragging = false;
@@ -49,7 +49,8 @@ export function createInput(canvas) {
   // ── Touch ────────────────────────────────────────────────────────────────
   const isTouch = matchMedia('(pointer: coarse)').matches;
   const pad = document.getElementById('joy'), knob = document.getElementById('knob');
-  let joyId = null, lookId = null, lastLX = 0, lastLY = 0;
+  let joyId = null, lookId = null, lastLX = 0, lastLY = 0, pinch = 0;
+  const fingers = new Map(); // touches on the canvas
   const moveJoy = (e) => {
     const r = pad.getBoundingClientRect(), R = r.width / 2;
     let dx = (e.clientX - (r.left + R)) / R, dy = (e.clientY - (r.top + R)) / R;
@@ -66,15 +67,26 @@ export function createInput(canvas) {
   let tap = null; // a short touch without dragging = tap (lock onto an enemy)
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch') return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pinch = 0;
     lookId = e.pointerId; lastLX = e.clientX; lastLY = e.clientY;
-    tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+    tap = fingers.size > 1 ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) { // pinch to zoom
+      const [a, b] = [...fingers.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) wheel += (pinch - d) / 25;
+      pinch = d;
+      lastLX = e.clientX; lastLY = e.clientY;
+      return;
+    }
     if (e.pointerId !== lookId) return;
     lookX += (e.clientX - lastLX) * 1.6; lookY += (e.clientY - lastLY) * 1.6;
     lastLX = e.clientX; lastLY = e.clientY;
   });
   const endLook = (e) => {
+    fingers.delete(e.pointerId); pinch = 0;
     if (e.pointerId === lookId) lookId = null;
     if (tap && tap.id === e.pointerId) {
       if (e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && performance.now() - tap.t < 350) input.onTap?.(e.clientX, e.clientY);
@@ -98,7 +110,7 @@ export function createInput(canvas) {
     }
   };
   btn('t-jump', 'Space'); btn('t-sniff', 'KeyQ'); btn('t-sprint', 'ShiftLeft', true);
-  btn('t-bite', 'KeyE'); btn('t-power', 'KeyF');
+  btn('t-bite', 'KeyE'); btn('t-power', 'KeyF'); btn('t-pause', 'Escape'); btn('t-photo', 'KeyP');
   // touch: tap the compass to sniff
   document.getElementById('compass')?.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { e.preventDefault(); press('KeyQ'); } });
 

@@ -9,8 +9,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
       }
     }
   </script>
@@ -23,7 +23,7 @@
     </div>
     <div class="nav">
       <button id="prevBtn" title="Previous chapter (←)">←</button>
-      <span id="chapterTitle">…</span>
+      <button id="chapterTitle" title="All chapters" aria-expanded="false">…</button>
       <button id="nextBtn" title="Next chapter (→)">→</button>
     </div>
     <div class="stats"><span id="fps">— fps</span></div>
@@ -53,7 +53,7 @@
         <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
       </div>
       <div class="editor-actions">
-        <button id="runBtn" class="primary">▶ Run (⌘/Ctrl+Enter)</button>
+        <button id="runBtn" class="primary">▶ Run<span class="kbd-hint"> (⌘/Ctrl+Enter)</span></button>
         <button id="resetBtn">Reset</button>
         <span class="editor-hint">Edit anything, then run. Break it, fix it, that's the fastest way to learn.</span>
       </div>

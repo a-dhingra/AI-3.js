@@ -41,7 +41,11 @@ kbd {
 @media (pointer: coarse) {
   #touch { display: block; }
   #help { display: none; }
-  #state { bottom: auto; top: 16px; }
+  #state { bottom: auto; top: 16px; left: 16px; transform: none; }
+  .lil-gui.root { --width: 200px; max-height: calc(100% - 200px); }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .lil-gui.root { right: 184px !important; max-height: calc(100% - 32px); } /* beside the buttons, not over them */
 }
 #joy {
   position: fixed; left: 24px; bottom: 24px; width: 130px; height: 130px; border-radius: 50%;

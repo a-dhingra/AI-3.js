@@ -216,7 +216,7 @@ export class Powers {
     for (const tg of G.targets()) if (tg.pos.distanceTo(A.pos) < 18 && tg.hit('inferno')) n++;
     if (G.hazards?.scare()) G.hud.toast('☄️ INFERNO! The bird noped right out of there.', 3, true);
     else G.hud.toast(n ? `☄️ INFERNO! ${n} down.` : '☄️ INFERNO!', 2.5, true);
-    G.fact('inferno', '☄️ You found SECRET TACTICS: INFERNO. Hold F to charge it. It even scares off diving birds.');
+    G.fact('inferno', '☄️ You found SECRET TACTICS: INFERNO. Hold your power button to charge it. It even scares off diving birds.');
   }
 
   flame(dir, n, spread) {

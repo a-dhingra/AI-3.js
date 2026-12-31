@@ -9,8 +9,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
       }
     }
   </script>
@@ -37,10 +37,11 @@
       </div>
       <div class="row">
         <div class="field"><h2>Handling</h2><div id="assist" class="seg"></div></div>
-        <div class="field"><h2>Pitch keys</h2><div id="invert" class="seg"></div></div>
+        <div class="field"><h2>Pitch control</h2><div id="invert" class="seg"></div></div>
       </div>
       <button id="flyBtn" class="primary">FLY ▸</button>
-      <p class="keys">Press <kbd>H</kbd> in flight for the full control list.</p>
+      <p class="keys touch-only">Left stick flies, right slider is the throttle. Drag the view to look around, pinch to zoom.</p>
+      <p class="keys keys-only">Press <kbd>H</kbd> in flight for the full control list.</p>
     </div>
   </div>
 
@@ -115,12 +116,13 @@
   <!-- ── Touch controls ────────────────────────────────────────────────── -->
   <div id="touch" class="hidden">
     <div id="stickZone"><div id="stickKnob"></div></div>
-    <input id="thrSlider" type="range" min="0" max="100" value="0" />
+    <div id="thrWrap"><input id="thrSlider" type="range" min="0" max="100" value="0" aria-label="Throttle" /></div>
     <div class="btns">
       <button data-key="KeyQ">◀ RUD</button><button data-key="KeyE">RUD ▶</button>
       <button data-key="KeyG">GEAR</button><button data-key="KeyV">FLAP+</button><button data-key="KeyB">FLAP−</button>
-      <button data-key="Space">BRAKE</button><button data-key="KeyP">PARK</button><button data-key="KeyC">VIEW</button><button data-key="Escape">II</button>
+      <button data-key="Space">BRAKE</button><button data-key="KeyP">PARK</button><button data-key="KeyK">SPOIL</button><button data-key="KeyC">VIEW</button>
     </div>
+    <button id="pauseTouch" data-key="Escape" aria-label="Pause">II</button>
   </div>
 
   <script type="module" src="./src/main.js"></script>

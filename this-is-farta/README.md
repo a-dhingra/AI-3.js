@@ -15,7 +15,7 @@ cd this-is-farta
 python3 -m http.server 8080
 ```
 
-Then open http://localhost:8080. three.js r170 and the fonts load from CDNs, so you need an internet connection but
+Then open http://localhost:8080. three.js r188 and the fonts load from CDNs, so you need an internet connection but
 nothing to install.
 
 ## Controls

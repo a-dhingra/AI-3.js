@@ -14,7 +14,7 @@ python3 -m http.server 8080
 # or: npx serve .
 ```
 
-Then open http://localhost:8080. three.js r170 loads from the jsDelivr CDN, so you need an internet connection but
+Then open http://localhost:8080. three.js r188 loads from the jsDelivr CDN, so you need an internet connection but
 nothing to install.
 
 ## Controls

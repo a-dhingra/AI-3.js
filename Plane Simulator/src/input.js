@@ -33,20 +33,34 @@ export function createInput(canvas, settings) {
   addEventListener('keyup', (e) => held.delete(e.code));
   addEventListener('blur', () => held.clear());
 
-  // Mouse: drag to look around / orbit, wheel to zoom, double-click to recentre.
-  let last = null;
+  // Mouse or finger: drag to look around / orbit, wheel or pinch to zoom, double-click to recentre.
+  let last = null, pinch = 0;
+  const fingers = new Map();
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch') return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pinch = 0;
     last = { x: e.clientX, y: e.clientY };
     look.dragging = true;
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (!last) return;
+    if (!last || !fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size > 1) { // pinch to zoom
+      const [a, b] = [...fingers.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) look.wheel += (pinch - d) / 25;
+      pinch = d;
+      return;
+    }
     look.dx += e.clientX - last.x; look.dy += e.clientY - last.y;
     last = { x: e.clientX, y: e.clientY };
   });
-  const up = () => { last = null; look.dragging = false; };
+  const up = (e) => {
+    fingers.delete(e.pointerId);
+    pinch = 0;
+    last = fingers.size ? [...fingers.values()][0] : null; // carry on with the finger that is still down
+    look.dragging = !!last;
+  };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); look.wheel += Math.sign(e.deltaY); }, { passive: false });
@@ -70,7 +84,12 @@ export function createInput(canvas, settings) {
     zone.addEventListener('pointercancel', end);
   }
   const slider = document.getElementById('thrSlider');
-  if (slider) slider.addEventListener('input', () => { touch.throttle = slider.value / 100; });
+  let sliding = false;
+  if (slider) {
+    slider.addEventListener('input', () => { touch.throttle = slider.value / 100; });
+    slider.addEventListener('pointerdown', () => { sliding = true; });
+    for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { sliding = false; });
+  }
   for (const btn of document.querySelectorAll('#touch [data-key]')) {
     const code = btn.dataset.key;
     btn.addEventListener('pointerdown', (e) => { e.preventDefault(); btn.setPointerCapture(e.pointerId); held.add(code); pressed.add(code); });
@@ -111,6 +130,8 @@ export function createInput(canvas, settings) {
     pressed: (...codes) => codes.some((c) => pressed.has(c)),
     look,
     touch,
+    /** Keep the on-screen throttle in step with the real one (restarts, approach starts, keys). */
+    showThrottle(v) { if (slider && !sliding) slider.value = Math.round(v * 100); },
 
     /** Called once per frame. Returns smoothed control axes. */
     axes(dt) {

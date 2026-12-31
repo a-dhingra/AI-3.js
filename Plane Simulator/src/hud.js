@@ -51,7 +51,9 @@ export function buildMenu(settings, onChange, onStart) {
   seg('time', 'time', Object.entries(TIMES).map(([k, t]) => [k, t.label]));
   seg('weather', 'weather', Object.entries(WEATHER).map(([k, w]) => [k, w.label]));
   seg('assist', 'assist', [['on', 'Flight assist', 'Holds attitude when you let go, stall protection'], ['off', 'Manual', 'Classic stability, use trim']]);
-  seg('invert', 'invert', [['sim', 'Sim style', 'S / ↓ pulls the nose up'], ['arcade', 'Arcade style', 'W / ↑ pulls the nose up']]);
+  seg('invert', 'invert', matchMedia('(pointer: coarse)').matches
+    ? [['sim', 'Sim style', 'Stick down pulls the nose up'], ['arcade', 'Arcade style', 'Stick up pulls the nose up']]
+    : [['sim', 'Sim style', 'S / ↓ pulls the nose up'], ['arcade', 'Arcade style', 'W / ↑ pulls the nose up']]);
   function refresh() {
     for (const c of list.children) c.classList.toggle('selected', c.dataset.id === settings.aircraft);
     for (const [id, key] of [['start', 'start'], ['airport', 'airport'], ['time', 'time'], ['weather', 'weather'], ['assist', 'assist'], ['invert', 'invert']]) {

@@ -13,7 +13,7 @@ python3 -m http.server 8080
 npx serve .
 ```
 
-Then open http://localhost:8080. Three.js is loaded from a CDN (pinned to r170), so you need an internet connection
+Then open http://localhost:8080. Three.js is loaded from a CDN (pinned to r188), so you need an internet connection
 but nothing to install.
 
 ## Chapters
